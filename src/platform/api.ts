@@ -1,13 +1,17 @@
+let csrf = "";
+export const setCSRF = (value: string) => {
+  csrf = value;
+};
 export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = sessionStorage.getItem("seismicx-token");
   const response = await fetch("/api" + path, {
     ...options,
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
       ...options.headers,
     },
   });
@@ -15,10 +19,19 @@ export async function api<T>(
     const error = await response
       .json()
       .catch(() => ({ detail: response.statusText }));
+    if (response.status === 401 && path !== "/auth/login")
+      window.dispatchEvent(new Event("seismicx-session-expired"));
     throw new Error(
       typeof error.detail === "string"
         ? error.detail
-        : JSON.stringify(error.detail),
+        : Array.isArray(error.detail)
+          ? error.detail
+              .map(
+                (d: { loc?: string[]; msg: string }) =>
+                  `${(d.loc || []).slice(1).join(" / ")}: ${d.msg}`,
+              )
+              .join("；")
+          : "请求失败",
     );
   }
   return response.json();
@@ -54,9 +67,8 @@ export const labels: Record<string, string> = {
   failed: "失败",
 };
 export async function download(path: string, filename: string) {
-  const token = sessionStorage.getItem("seismicx-token");
   const response = await fetch("/api" + path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "same-origin",
   });
   if (!response.ok) throw new Error("目录导出失败");
   const url = URL.createObjectURL(await response.blob());

@@ -1,5 +1,7 @@
 """Subprocess boundary to the actual pinned seismicx-catalog skill algorithms."""
 
+from .runtime_settings import task_config, accepts_pick, association_args, location_args
+
 import csv
 import hashlib
 import json
@@ -53,11 +55,12 @@ def run_skill(args, work):
         handle.write(json.dumps(command) + "\n")
     import os
 
+    threads = str(args[args.index("--real-jobs") + 1]) if "--real-jobs" in args else "2"
     environment = {
         **os.environ,
         "OMP_NUM_THREADS": "2",
         "MKL_NUM_THREADS": "2",
-        "NUMBA_NUM_THREADS": "2",
+        "NUMBA_NUM_THREADS": threads,
     }
     with (work / "engine.log").open("a") as log:
         try:
@@ -104,6 +107,7 @@ def velocity_file(work, data):
 
 
 def detect(job_id, data, progress):
+    data = task_config(data)
     work = settings.data_dir / "runs" / job_id
     wave_dir = work / "waveforms"
     wave_dir.mkdir(parents=True, exist_ok=True)
@@ -230,6 +234,13 @@ def detect(job_id, data, progress):
             work,
         )
     picks = read_csv(work / "picks.csv")
+    import shutil
+
+    shutil.copy2(work / "picks.csv", work / "raw-picks.csv")
+    fields = list(picks[0]) if picks else None
+    picks = [p for p in picks if accepts_pick(p, data)]
+    if fields:
+        write_csv(work / "picks.csv", picks, fields)
     if not picks:
         return {
             "events": [],
@@ -268,8 +279,7 @@ def detect(job_id, data, progress):
             f"{data['vp']}/{data['vs']}",
             "--real-min-score",
             data["min_score"],
-            "--real-jobs",
-            "2",
+            *association_args(data),
         ],
         work,
     )
@@ -296,6 +306,7 @@ def detect(job_id, data, progress):
             velocity,
             "-o",
             work / "located.csv",
+            *location_args(data),
         ],
         work,
     )
@@ -347,7 +358,10 @@ def detect(job_id, data, progress):
             qc = []
             if (number(event.get("rms")) or 0) > 1:
                 qc.append("RMS > 1 s")
-            if number(event.get("depth_km")) in (0, 30):
+            if number(event.get("depth_km")) in (
+                data["_configuration"]["config"]["location"]["min_depth"],
+                data["_configuration"]["config"]["location"]["max_depth"],
+            ):
                 qc.append("深度位于搜索边界")
             gap = number(lookup.get(original_id, {}).get("azimuth_gap_deg"))
             if gap is not None and gap > 180:
@@ -358,6 +372,7 @@ def detect(job_id, data, progress):
                 "model_sha256": MODEL_SHA256,
                 "velocity": data["velocity_name"],
                 "qc": qc,
+                "configuration": data["_configuration"],
                 "magnitude": "未计算：需区域响应与标定",
                 "reference_event": data.get("event_id"),
             }
@@ -419,9 +434,13 @@ def detect(job_id, data, progress):
 
 
 def relocate(job_id, data, progress):
+    data = task_config(data)
     event = one("SELECT * FROM events WHERE id=?", (data["event_id"],))
     picks = rows("SELECT * FROM picks WHERE event_id=?", (event["id"],))
-    if len(picks) < 4 or len({p["station_id"] for p in picks}) < 3:
+    if (
+        len(picks) < data["_configuration"]["config"]["location"]["min_picks"]
+        or len({p["station_id"] for p in picks}) < 3
+    ):
         raise ValueError("定位至少需要 4 个震相和 3 个不同台站")
     work = settings.data_dir / "runs" / job_id
     work.mkdir(parents=True, exist_ok=True)
@@ -454,6 +473,9 @@ def relocate(job_id, data, progress):
     write_csv(work / "picks.csv", export)
     write_csv(work / "stations.csv", station_export(stations))
     velocity = velocity_file(work, data)
+    (work / "manifest.json").write_text(
+        json.dumps({"request": data, "skill_revision": SKILL_REVISION}, indent=2)
+    )
     progress("使用人工震相重新定位")
     run_skill(
         [
@@ -468,6 +490,7 @@ def relocate(job_id, data, progress):
             velocity,
             "-o",
             work / "located.csv",
+            *location_args(data),
         ],
         work,
     )
@@ -506,13 +529,17 @@ def relocate(job_id, data, progress):
         provenance = json.loads(current["provenance"] or "{}")
         provenance.update(
             relocation_run=job_id,
+            configuration=data["_configuration"],
             velocity=data["velocity_name"],
             qc=[
                 label
                 for condition, label in [
                     (updated["rms"] > 1, "RMS > 1 s"),
                     (
-                        updated["depth_km"] <= 0 or updated["depth_km"] >= 30,
+                        updated["depth_km"]
+                        <= data["_configuration"]["config"]["location"]["min_depth"]
+                        or updated["depth_km"]
+                        >= data["_configuration"]["config"]["location"]["max_depth"],
                         "深度位于搜索边界",
                     ),
                     (updated["azimuth_gap"] > 180, "方位角空缺 > 180°"),

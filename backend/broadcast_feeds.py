@@ -243,6 +243,9 @@ async def run_feeds():
     first_start = not one("SELECT event_id FROM broadcast_seen LIMIT 1")
     await asyncio.to_thread(observe_events, first_start)
     while True:
+        from .runtime_settings import refresh
+
+        refresh()
         try:
             await asyncio.to_thread(sync_bulletins)
         except Exception as exc:

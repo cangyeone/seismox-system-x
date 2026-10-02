@@ -125,6 +125,10 @@ def cleanup():
 
 
 def cycle():
+    from ..runtime_settings import refresh, task_config, accepts_pick
+
+    configuration = refresh()
+    parameters = task_config({"_configuration": configuration})
     started = time.perf_counter()
     end = datetime.now(timezone.utc) - timedelta(
         seconds=settings.edge_input_delay_seconds
@@ -244,10 +248,10 @@ def cycle():
                         p
                         for p in picks
                         if f"{p['network']}.{p['station']}.{p['location']}" in ids
-                        and float(p["score"]) >= 0.35
+                        and accepts_pick(p, parameters)
                     ]
                 )
-                < 5
+                < configuration["config"]["association"]["min_total"]
             ):
                 continue
             jobs.append(
@@ -257,10 +261,7 @@ def cycle():
                         "start": start_text,
                         "end": end_text,
                         "station_ids": ids,
-                        "vp": 6.2,
-                        "vs": 3.5,
-                        "min_score": 0.35,
-                        "velocity_name": "edge-regional-baseline",
+                        **parameters,
                         "_precomputed_picks": str(work / "picks.csv"),
                     },
                 )
@@ -268,6 +269,7 @@ def cycle():
         status.update(picks=len(picks), association_jobs=len(jobs), npu=state("npu"))
     else:
         status.update(picks=0, association_jobs=0)
+    status["configuration_revision"] = configuration["revision"]
     status["cycle_seconds"] = time.perf_counter() - started
     status["lagging"] = status["cycle_seconds"] > settings.edge_interval_seconds
     status["heartbeat"] = now()

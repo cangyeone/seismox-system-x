@@ -1,3 +1,4 @@
+import { useAdmin } from "./auth";
 import {
   Activity,
   Radio,
@@ -37,21 +38,26 @@ export default function StationsPage({
   setLiveStation: (s: Station) => void;
   toggleStation: (s: Station) => void;
 }) {
+  const admin = useAdmin();
   return (
     <>
       <div className="page-heading">
         <div>
-          <h1>台站管理</h1>
+          <h1>{admin ? "台站管理" : "台站分布"}</h1>
           <p>清单表示已发现台站；在线状态仅由实际收到的采样确定</p>
         </div>
-        <button onClick={() => setModal("detect")}>
-          <Play size={15} />
-          自动编目
-        </button>
-        <button className="primary" onClick={() => setModal("station")}>
-          <Plus size={16} />
-          接入台站
-        </button>
+        {admin && (
+          <>
+            <button onClick={() => setModal("detect")}>
+              <Play size={15} />
+              自动编目
+            </button>
+            <button className="primary" onClick={() => setModal("station")}>
+              <Plus size={16} />
+              接入台站
+            </button>
+          </>
+        )}
       </div>
       <section className="panel station-map">
         <WorldMap
@@ -71,16 +77,17 @@ export default function StationsPage({
           />
         </div>
         <span>
-          {filteredStations.length} 台站 · {selectedStations.length} 已选
+          {filteredStations.length} 台站{" "}
+          {admin && `· ${selectedStations.length} 已选`}
         </span>
-        <span className="muted">采集器会自动读取订阅变化</span>
+        {admin && <span className="muted">采集器会自动读取订阅变化</span>}
       </div>
       <section className="panel">
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th />
+                {admin && <th />}
                 <th>台网.台站.位置</th>
                 <th>名称</th>
                 <th>经纬度</th>
@@ -92,20 +99,22 @@ export default function StationsPage({
             <tbody>
               {filteredStations.map((s) => (
                 <tr key={s.id}>
-                  <td>
-                    <input
-                      aria-label={`选择 ${s.id}`}
-                      type="checkbox"
-                      checked={selectedStations.includes(s.id)}
-                      onChange={(e) =>
-                        setSelectedStations(
-                          e.target.checked
-                            ? [...selectedStations, s.id]
-                            : selectedStations.filter((id) => id !== s.id),
-                        )
-                      }
-                    />
-                  </td>
+                  {admin && (
+                    <td>
+                      <input
+                        aria-label={`选择 ${s.id}`}
+                        type="checkbox"
+                        checked={selectedStations.includes(s.id)}
+                        onChange={(e) =>
+                          setSelectedStations(
+                            e.target.checked
+                              ? [...selectedStations, s.id]
+                              : selectedStations.filter((id) => id !== s.id),
+                          )
+                        }
+                      />
+                    </td>
+                  )}
                   <td className="mono bright">{s.id}</td>
                   <td className="place-cell">{s.name}</td>
                   <td className="mono">
@@ -125,9 +134,11 @@ export default function StationsPage({
                   </td>
                   <td>
                     <button onClick={() => setLiveStation(s)}>波形</button>{" "}
-                    <button onClick={() => toggleStation(s)}>
-                      {s.enabled ? "暂停订阅" : "启用订阅"}
-                    </button>
+                    {admin && (
+                      <button onClick={() => toggleStation(s)}>
+                        {s.enabled ? "暂停订阅" : "启用订阅"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

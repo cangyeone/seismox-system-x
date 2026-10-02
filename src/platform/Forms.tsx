@@ -248,10 +248,12 @@ export function DetectionForm({
               end: new Date(String(d.get("end")) + "Z").toISOString(),
               station_ids: ids,
               event_id: eventId,
-              vp: Number(d.get("vp")),
-              vs: Number(d.get("vs")),
-              min_score: Number(d.get("score")),
-              velocity_name: d.get("velocity"),
+              ...(d.get("vp") ? { vp: Number(d.get("vp")) } : {}),
+              ...(d.get("vs") ? { vs: Number(d.get("vs")) } : {}),
+              ...(d.get("score") ? { min_score: Number(d.get("score")) } : {}),
+              ...(d.get("velocity")
+                ? { velocity_name: d.get("velocity") }
+                : {}),
             });
             onSaved();
             onClose();
@@ -264,7 +266,8 @@ export function DetectionForm({
       >
         <p className="note">
           PNSN v3 → Python REAL → 网格定位。请选择跨度 ≤2000 km 的区域台网，至少
-          3 台；输出为待复核候选事件。
+          3
+          台；输出为待复核候选事件。以下算法参数留空时使用后台配置；单次置信度下限只会进一步提高筛选门槛。
         </p>
         <div className="form-grid">
           <Field label="开始时间 UTC">
@@ -294,8 +297,7 @@ export function DetectionForm({
               step=".1"
               min="3"
               max="9"
-              defaultValue="6.2"
-              required
+              placeholder="使用后台配置"
             />
           </Field>
           <Field label="Vs / km·s⁻¹">
@@ -305,16 +307,11 @@ export function DetectionForm({
               step=".1"
               min="1.5"
               max="5"
-              defaultValue="3.5"
-              required
+              placeholder="使用后台配置"
             />
           </Field>
           <Field label="速度模型名称">
-            <input
-              name="velocity"
-              defaultValue="homogeneous-regional-baseline"
-              required
-            />
+            <input name="velocity" placeholder="使用后台配置" />
           </Field>
           <Field label="关联置信度下限">
             <input
@@ -323,7 +320,7 @@ export function DetectionForm({
               step=".05"
               min=".1"
               max="1"
-              defaultValue=".35"
+              placeholder="使用后台 P / S 阈值"
             />
           </Field>
         </div>

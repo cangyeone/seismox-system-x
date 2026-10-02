@@ -10,7 +10,7 @@ export default function Waveforms({
 }: {
   event: Quake;
   stations: Station[];
-  onPick: (station: string, time: string) => void;
+  onPick?: (station: string, time: string) => void;
 }) {
   const [waves, setWaves] = useState<Wave[]>([]),
     [busy, setBusy] = useState(false),
@@ -156,7 +156,7 @@ export default function Waveforms({
                   : b,
               );
               if (station)
-                onPick(
+                onPick?.(
                   station.id,
                   new Date(
                     new Date(start).getTime() +
@@ -262,13 +262,16 @@ export default function Waveforms({
         <Empty>
           <Activity size={38} />
           <strong>加载事件附近台站的真实波形</strong>
-          <span>按实际震中距排列 · 点击波形添加或修正震相</span>
+          <span>
+            按实际震中距排列{onPick ? " · 点击波形添加或修正震相" : ""}
+          </span>
           <small>公共台站可能没有该时段数据；缺失波形会保留错误提示。</small>
         </Empty>
       )}
       <div className="wave-footer">
         <span>
-          <MousePointer2 size={13} /> 点击拾取 · 纵轴为真实震中距
+          <MousePointer2 size={13} /> {onPick ? "点击拾取 · " : ""}
+          纵轴为真实震中距
         </span>
         <span>T₀ {time(event.origin_time)} UTC</span>
         <span className="teal">P 波</span>

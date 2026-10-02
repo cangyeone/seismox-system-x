@@ -142,9 +142,6 @@ class BroadcastService:
                         + "/api/broadcast/events/"
                         + event["id"]
                         + "/brief",
-                        headers={
-                            "Authorization": "Bearer " + settings.broadcast_relay_token
-                        },
                     )
                     result.raise_for_status()
                     return result.json()
@@ -209,6 +206,9 @@ class BroadcastService:
                 save(
                     key, {"status": "building", "context": context, "provider": "local"}
                 )
+                from .runtime_settings import refresh
+
+                refresh()
                 delay = max(
                     0,
                     max(30, settings.broadcast_ai_interval_seconds)

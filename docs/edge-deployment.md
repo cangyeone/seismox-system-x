@@ -2,7 +2,7 @@
 
 ## 已部署的系统
 
-应用、波形归档、NPU 检测、关联定位、目录数据库均运行在 BM1684X 开发板；阿里云只承担 HTTPS 中转。公网端口为 **5012**。浏览器输入独立访问口令，API 使用 Bearer 鉴权。访问地址和口令见交付的私有访问指南，不存入 Git。
+应用、波形归档、NPU 检测、关联定位、目录数据库均运行在 BM1684X 开发板；阿里云只承担 HTTPS 中转。公网端口为 **5012**。公开监测无需口令；后台 `/admin` 使用独立账号登录，配置和修改接口要求管理员会话及 CSRF 校验。凭据不存入 Git。
 
 ```text
 公共 SeedLink / FDSN
@@ -65,7 +65,7 @@ g++ -std=c++17 -O3 -shared -fPIC deploy/edge/pnsn_runtime.cpp \
 
 1. 将本项目、`dist/` 和安装后的 `external/seismicx-catalog/` 放入 `/data/seismicx/app/`。前端在开发机执行 `npm ci && npm run build`。
 2. 用板上的 Python 3.10 创建 `/data/seismicx/venv`。已有 ARM torch 时可用 `--system-site-packages` 复用；不要向原 Qwen 环境安装或升级依赖。新环境安装项目 `requirements.txt`，确认 `pymseed` 能解码 miniSEED 3。
-3. 复制 `deploy/edge/edge.env.example` 为应用 `.env`，生成至少 32 字节随机 API 口令，填写本地/在线模型地址。文件权限 600。
+3. 复制 `deploy/edge/edge.env.example` 为应用 `.env`，填写本地/在线模型地址，文件权限 600。在应用目录运行 `/data/seismicx/venv/bin/python scripts/admin_account.py` 初始化管理员。FRP 通道密钥仍独立保留。
 4. 执行 `bash deploy/edge/install_services.sh /data/seismicx linaro`。API、worker、collector、edge 为四个独立的 systemd 服务，重启自恢复，CPU 数学库线程数限制为 2。
 5. 初次台站发现可预览再应用：
 
@@ -121,13 +121,13 @@ cd /data/seismicx/app
 ```bash
 systemctl status seismicx-api seismicx-worker seismicx-collector seismicx-edge seismicx-tunnel
 sudo journalctl -u seismicx-edge -n 100 --no-pager
-# 私有令牌由运维环境注入；不应放入共享命令记录。
-curl -H "Authorization: Bearer $SEISMICX_API_TOKEN" http://127.0.0.1:5012/api/edge/status
+# 公开可用性检查；详细 NPU 状态在登录后台后的边缘推理页查看。
+curl http://127.0.0.1:5012/api/health
 /data/seismicx/venv/bin/python -m pytest tests -q
 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 /data/seismicx/venv/bin/python \
   -m deploy.edge.validate_pnsn --waveforms /path/to/real/waveforms --output comparison.json
 ```
 
-云端检查 `seismicx-gateway`、`seismicx-visitor` 和 `seismicx-cert-renew.timer`。接口 token 丢失时在板端 `.env` 中读取或更换，重启 API 后浏览器重新登录。备份数据库应使用 SQLite backup API，并同时备份目录事件输入；不要直接复制正在写入的 WAL 数据库单文件。
+云端检查 `seismicx-gateway`、`seismicx-visitor` 和 `seismicx-cert-renew.timer`。忘记后台密码时，在板端应用目录运行 `scripts/admin_account.py` 重置，现有会话立即失效。算法和系统设置通过后台保存，覆盖同名环境默认值，不需重启服务；底层采集提供方、分片、密钥和 NPU 文件路径仍由部署环境管理。备份数据库应使用 SQLite backup API，并同时备份目录事件输入；不要直接复制正在写入的 WAL 数据库单文件。
 
 实测数据见 [边缘验收记录](edge-validation.md)。公开服务可用性会变化，数十分钟实测不等同于全天候容量或生产地震定位精度验收。

@@ -73,6 +73,7 @@ function readSettings(): TourSettings {
   }
 }
 function initialMode(): DisplayMode {
+  if (location.pathname === "/admin") return "fixed";
   if (new URLSearchParams(location.search).get("view") === "broadcast")
     return "tour";
   const saved = localStorage.getItem("seismicx-display-mode");

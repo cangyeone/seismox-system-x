@@ -9,6 +9,10 @@ from .config import settings
 
 
 def enqueue(kind, payload):
+    if kind in ("detect", "relocate"):
+        from .runtime_settings import task_config
+
+        payload = task_config(payload)
     job_id = uuid.uuid4().hex
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")

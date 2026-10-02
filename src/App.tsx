@@ -1,3 +1,5 @@
+import { AdminContext, type AdminSession } from "./platform/auth";
+import { setCSRF } from "./platform/api";
 import StationsPage from "./platform/StationsPage";
 import OverviewPage from "./platform/OverviewPage";
 import EdgePage from "./platform/Edge";
@@ -47,19 +49,52 @@ import LiveStation from "./platform/LiveStation";
 import SettingsPage, { Jobs } from "./platform/Settings";
 const navigation = [
   { id: "overview", label: "监测总览", icon: Activity },
-  { id: "stations", label: "台站管理", icon: Radio },
+  { id: "stations", label: "台站分布", icon: Radio },
   { id: "edge", label: "边缘推理", icon: Cpu },
   { id: "catalog", label: "地震目录", icon: Table2 },
   { id: "review", label: "人工复核", icon: CheckSquare },
   { id: "history", label: "历史监测", icon: History },
   { id: "analysis", label: "活动性分析", icon: ChartNoAxesCombined },
-  { id: "settings", label: "数据与模型", icon: Database },
+  { id: "settings", label: "后台管理", icon: Database },
 ];
 export default function App() {
-  const [locked, setLocked] = useState(false);
-  const broadcast = useBroadcast(locked);
+  const [session, setSession] = useState<AdminSession>({
+    authenticated: false,
+  });
+  const admin = session.authenticated;
+  const broadcast = useBroadcast(false);
+  useEffect(() => {
+    api<AdminSession>("/auth/session")
+      .then((s) => {
+        setSession(s);
+        setCSRF(s.csrf || "");
+      })
+      .catch(() => {});
+    const expired = () => {
+      setSession({ authenticated: false });
+      setCSRF("");
+      setModal("");
+    };
+    window.addEventListener("seismicx-session-expired", expired);
+    return () =>
+      window.removeEventListener("seismicx-session-expired", expired);
+  }, []);
+  const logout = async () => {
+    try {
+      await post("/auth/logout");
+      setSession({ authenticated: false });
+      setCSRF("");
+      setModal("");
+      setSelected(null);
+      navigate("overview");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   const [liveStation, setLiveStation] = useState<Station | null>(null);
-  const [page, setPage] = useState("overview"),
+  const [page, setPage] = useState(
+      location.pathname === "/admin" ? "settings" : "overview",
+    ),
     [events, setEvents] = useState<Quake[]>([]),
     [stations, setStations] = useState<Station[]>([]),
     [overview, setOverview] = useState<Overview | null>(null),
@@ -87,7 +122,7 @@ export default function App() {
         ),
         api<Station[]>("/stations"),
         api<Overview>("/overview"),
-        api<Job[]>("/jobs"),
+        admin ? api<Job[]>("/jobs") : Promise.resolve([] as Job[]),
       ]);
       if (version !== requestVersion.current) return;
       setEvents(e.items);
@@ -98,9 +133,8 @@ export default function App() {
       setError("");
     } catch (e) {
       setError((e as Error).message);
-      if ((e as Error).message.includes("需要有效的 API")) setLocked(true);
     }
-  }, [page, query, source, status, offset]);
+  }, [page, query, source, status, offset, admin]);
   useEffect(() => {
     reload();
     const timer = setInterval(reload, 8000);
@@ -112,6 +146,8 @@ export default function App() {
   }, []);
   const navigate = (id: string) => {
     setPage(id);
+    history.replaceState(null, "", id === "settings" ? "/admin" : "/");
+    if (id === "settings") broadcast.setMode("fixed");
     setEvents([]);
     setTotal(0);
     setSelected(null);
@@ -129,8 +165,10 @@ export default function App() {
   const sync = async () => {
     setRefreshing(true);
     try {
-      await post("/sync");
-      setNotice("数据同步已排队，完成后自动刷新。");
+      if (admin) {
+        await post("/sync");
+        setNotice("数据同步已排队，完成后自动刷新。");
+      }
       await reload();
     } catch (e) {
       setError((e as Error).message);
@@ -162,18 +200,8 @@ export default function App() {
   const filteredStations = stations.filter((s) =>
     (s.id + s.name + s.provider).toLowerCase().includes(query.toLowerCase()),
   );
-  if (locked)
-    return (
-      <Access
-        onReady={() => {
-          setError("");
-          setLocked(false);
-          reload();
-        }}
-      />
-    );
   return (
-    <>
+    <AdminContext.Provider value={admin}>
       <div
         className="app-shell"
         inert={broadcast.mode === "tour" ? true : undefined}
@@ -182,7 +210,10 @@ export default function App() {
         <aside className={"sidebar " + (menu ? "open" : "")}>
           <div className="brand">
             SEISMIC <b>X</b>
-            <small>边缘推理平台</small>
+            <small>
+              {overview?.platform_name?.replace(/^SeismicX\s*/, "") ||
+                "边缘推理平台"}
+            </small>
           </div>
           <button
             className="mobile-close icon-button"
@@ -192,25 +223,29 @@ export default function App() {
             <X />
           </button>
           <nav>
-            {navigation.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                className={page === id ? "active" : ""}
-                onClick={() => navigate(id)}
-              >
-                <Icon size={19} />
-                {label}
-                {id === "review" && !!overview?.candidates && (
-                  <em>{overview.candidates}</em>
-                )}
-              </button>
-            ))}
+            {navigation
+              .filter(
+                (n) => admin || !["edge", "review", "history"].includes(n.id),
+              )
+              .map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  className={page === id ? "active" : ""}
+                  onClick={() => navigate(id)}
+                >
+                  <Icon size={19} />
+                  {label}
+                  {id === "review" && !!overview?.candidates && (
+                    <em>{overview.candidates}</em>
+                  )}
+                </button>
+              ))}
           </nav>
           <div className="sidebar-bottom">
             <div className="mini-wave">╱╲╱╲│╱╲╱</div>
             <span>从连续波形，到地震目录</span>
             <small>
-              SEISMIC X <span>v2.0</span>
+              SEISMIC X <span>v2.1</span>
             </small>
           </div>
         </aside>
@@ -226,9 +261,18 @@ export default function App() {
             <span className="breadcrumb">
               观测工作台 <ChevronRight size={14} />{" "}
               {navigation.find((n) => n.id === page)?.label}
-              {selected && " / 事件复核"}
+              {selected && (admin ? " / 事件复核" : " / 事件详情")}
             </span>
             <div className="topbar-actions">
+              {admin && (
+                <button
+                  onClick={logout}
+                  className="admin-session"
+                  title={`当前管理员 ${session.username}`}
+                >
+                  退出后台
+                </button>
+              )}
               <span className="utc">
                 <i />
                 UTC <b>{time(clock.toISOString())}</b>
@@ -260,8 +304,19 @@ export default function App() {
                 </button>
               </div>
             )}
-            {selected ? (
+            {!admin &&
+            ["settings", "edge", "review", "history"].includes(page) ? (
+              <Access
+                onReady={(s) => {
+                  setSession(s);
+                  setPage("settings");
+                  setError("");
+                }}
+                onBack={() => navigate("overview")}
+              />
+            ) : selected ? (
               <EventDetail
+                key={`${selected}-${admin}`}
                 id={selected}
                 onBack={() => setSelected(null)}
                 onChange={reload}
@@ -313,10 +368,12 @@ export default function App() {
                               : "外部参考目录与自动检测结果保留独立来源"}
                         </p>
                       </div>
-                      <button onClick={() => setModal("event")}>
-                        <Plus size={15} />
-                        录入地震
-                      </button>
+                      {admin && (
+                        <button onClick={() => setModal("event")}>
+                          <Plus size={15} />
+                          录入地震
+                        </button>
+                      )}
                       <button
                         className="primary"
                         onClick={() =>
@@ -457,20 +514,20 @@ export default function App() {
             onClose={() => setLiveStation(null)}
           />
         )}
-        {modal === "event" && (
+        {admin && modal === "event" && (
           <EventForm onClose={() => setModal("")} onSaved={reload} />
         )}{" "}
-        {modal === "station" && (
+        {admin && modal === "station" && (
           <StationForm onClose={() => setModal("")} onSaved={reload} />
         )}{" "}
-        {modal === "detect" && (
+        {admin && modal === "detect" && (
           <DetectionForm
             stations={stations}
             selected={selectedStations.slice(0, 32)}
             onClose={() => setModal("")}
             onSaved={() => {
               reload();
-              setNotice("任务已提交，可在数据与模型页查看进度。");
+              setNotice("任务已提交，可在后台管理页查看进度。");
             }}
           />
         )}
@@ -524,6 +581,6 @@ export default function App() {
           </button>
         </div>
       )}
-    </>
+    </AdminContext.Provider>
   );
 }

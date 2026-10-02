@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import secrets
+import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -42,6 +43,11 @@ async def periodic():
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    from .auth import init_auth
+    from .runtime_settings import refresh
+
+    init_auth()
+    refresh()
     from .broadcast import BroadcastService
     from .broadcast_feeds import run_feeds
 
@@ -59,23 +65,118 @@ async def lifespan(app):
     await app.state.broadcast.stop()
 
 
-app = FastAPI(title="SeismicX 自动编目平台", version="2.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="SeismicX 自动编目平台",
+    version="2.1.0",
+    lifespan=lifespan,
+    docs_url="/api/admin/docs",
+    redoc_url=None,
+    openapi_url="/api/admin/openapi.json",
+)
+from .auth import router as auth_router
+
+app.include_router(auth_router)
 
 
 @app.middleware("http")
 async def authenticate(request: Request, call_next):
+    from .auth import identity, same_origin
+
+    path, method = request.url.path, request.method
+    request.state.admin = (
+        await asyncio.to_thread(identity, request) if path.startswith("/api/") else None
+    )
+    public_read = method in ("GET", "HEAD") and (
+        path
+        in {
+            "/api/health",
+            "/api/overview",
+            "/api/stations",
+            "/api/events",
+            "/api/catalog/export",
+            "/api/stream",
+            "/api/auth/session",
+            "/api/broadcast/feed",
+        }
+        or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
+        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+    )
+    public_post = method == "POST" and (
+        path in {"/api/auth/login", "/api/analysis"}
+        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+    )
     if (
-        settings.api_token
-        and request.url.path.startswith("/api/")
-        and request.url.path != "/api/health"
+        path.startswith("/api/")
+        and not (public_read or public_post)
+        and not request.state.admin
     ):
-        if not secrets.compare_digest(
-            request.headers.get("authorization", ""), "Bearer " + settings.api_token
+        return JSONResponse({"detail": "请登录后台管理"}, status_code=401)
+    if (
+        request.state.admin
+        and method not in ("GET", "HEAD", "OPTIONS")
+        and path != "/api/auth/login"
+    ):
+        if not same_origin(request) or not secrets.compare_digest(
+            request.headers.get("x-csrf-token", ""), request.state.admin["csrf"]
         ):
-            return JSONResponse({"detail": "需要有效的 API 访问令牌"}, status_code=401)
+            return JSONResponse(
+                {"detail": "登录校验已失效，请刷新页面"}, status_code=403
+            )
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def public_event(event):
+    result = dict(event)
+    # Public catalogue retains scientific provenance, never worker paths or payloads.
+    provenance = json.loads(result.get("provenance") or "{}")
+    result["provenance"] = json.dumps(
+        {
+            k: provenance[k]
+            for k in (
+                "qc",
+                "skill_revision",
+                "model_sha256",
+                "velocity",
+                "url",
+                "provider",
+                "fetched_at",
+            )
+            if k in provenance
+        }
+    )
+    if "alternate_reports" in result:
+        result["alternate_reports"] = [
+            public_event(e) for e in result["alternate_reports"]
+        ]
+    return result
+
+
+def public_status(value):
+    if not value:
+        return value
+    return {
+        k: value[k]
+        for k in (
+            "ok",
+            "heartbeat",
+            "fetched_at",
+            "count",
+            "events",
+            "received",
+            "connected",
+            "online",
+            "subscribed",
+            "cycle_seconds",
+            "picks",
+            "lagging",
+        )
+        if k in value
+    }
 
 
 @app.exception_handler(ValueError)
@@ -92,7 +193,7 @@ def require_event(eid):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "time": now(), "version": "2.0.0"}
+    return {"status": "ok", "time": now(), "version": "2.1.0"}
 
 
 @app.get("/api/overview")
@@ -110,8 +211,8 @@ def overview():
     ]
     return {
         "platform_name": settings.platform_name,
-        "edge": state("edge"),
-        "npu": state("npu"),
+        "edge": public_status(state("edge")),
+        "npu": public_status(state("npu")),
         "stations": len(stations),
         "enabled": sum(s["enabled"] for s in stations),
         "online": sum(s["status"] == "online" for s in stations),
@@ -124,12 +225,12 @@ def overview():
         ],
         "latency_s": sorted(latency)[len(latency) // 2] if latency else None,
         "sources": {
-            "catalog": state("source:catalog"),
-            "cenc": state("source:cenc"),
-            "stations": state("source:stations"),
+            "catalog": public_status(state("source:catalog")),
+            "cenc": public_status(state("source:cenc")),
+            "stations": public_status(state("source:stations")),
         },
-        "collector": state("collector"),
-        "worker": state("worker"),
+        "collector": public_status(state("collector")),
+        "worker": public_status(state("worker")),
         "time": now(),
     }
 
@@ -138,7 +239,11 @@ def overview():
 def broadcast_feed(after: int | None = Query(None, ge=0)):
     from .broadcast_feeds import feed
 
-    return feed(after)
+    result = feed(after)
+    result["events"] = [public_event(e) for e in result["events"]]
+    result["notices"] = [public_event(e) for e in result["notices"]]
+    result["sources"] = {k: public_status(v) for k, v in result["sources"].items()}
+    return result
 
 
 @app.get("/api/broadcast/events/{eid}/brief")
@@ -159,6 +264,7 @@ async def broadcast_waves(eid: str, request: Request):
 def list_stations():
     result = rows("SELECT * FROM stations ORDER BY enabled DESC,network,station")
     for s in result:
+        s["error"] = "采集暂不可用" if s["error"] else None
         s["latency_s"] = (
             max(
                 0,
@@ -238,10 +344,13 @@ def list_events(
         sql += " AND monitored=1"
     total = one("SELECT COUNT(*) AS n FROM (" + sql + ")", values)["n"]
     return {
-        "items": rows(
-            sql + " ORDER BY origin_time DESC LIMIT ? OFFSET ?",
-            [*values, limit, offset],
-        ),
+        "items": [
+            public_event(e)
+            for e in rows(
+                sql + " ORDER BY origin_time DESC LIMIT ? OFFSET ?",
+                [*values, limit, offset],
+            )
+        ],
         "total": total,
     }
 
@@ -388,13 +497,19 @@ def create_event(data: EventInput):
 
 
 @app.get("/api/events/{eid}")
-def event_detail(eid: str):
-    event = require_event(eid)
+def event_detail(eid: str, request: Request):
+    event = (
+        require_event(eid) if request.state.admin else public_event(require_event(eid))
+    )
     event["picks"] = rows("SELECT * FROM picks WHERE event_id=? ORDER BY time", (eid,))
     event["audit"] = rows(
         "SELECT * FROM audit WHERE entity_id=? OR entity_id IN (SELECT id FROM picks WHERE event_id=?) ORDER BY id DESC LIMIT 100",
         (eid, eid),
     )
+    if not request.state.admin:
+        event["audit"] = []
+        for pick in event["picks"]:
+            pick.pop("waveform_path", None)
     from obspy.geodetics import gps2dist_azimuth
 
     nearby = list_stations()
@@ -507,22 +622,20 @@ def waveform(sid: str, start: str, end: str):
     try:
         return waveforms_view(station, window.start, window.end)
     except Exception as exc:
-        raise HTTPException(502, "真实波形读取失败：" + str(exc)[:350]) from exc
+        raise HTTPException(502, "该时段真实波形暂不可用，请稍后重试") from exc
 
 
 @app.post("/api/jobs/detect", status_code=202)
 def detect_job(data: WindowInput):
     if data.event_id:
         require_event(data.event_id)
-    return enqueue("detect", data.model_dump())
+    return enqueue("detect", data.model_dump(exclude_unset=True))
 
 
 @app.post("/api/events/{eid}/relocate", status_code=202)
 def relocate_job(eid: str, data: LocationInput):
     require_event(eid)
-    if data.vs >= data.vp:
-        raise ValueError("Vs 必须小于 Vp")
-    return enqueue("relocate", {"event_id": eid, **data.model_dump()})
+    return enqueue("relocate", {"event_id": eid, **data.model_dump(exclude_unset=True)})
 
 
 @app.post("/api/events/{eid}/magnitude", status_code=202)
@@ -543,9 +656,14 @@ def jobs():
 
 @app.get("/api/settings")
 def configuration():
+    from .runtime_settings import refresh, RuntimeConfig
+
+    runtime = refresh()
     from .algorithms import engine_status
 
     return {
+        "runtime": runtime,
+        "runtime_schema": RuntimeConfig.model_json_schema(),
         "algorithms": engine_status(),
         "llm": {
             "model": settings.llm_model,
@@ -565,6 +683,16 @@ def configuration():
         "retention_days": settings.waveform_retention_days,
         "disk_limit_gb": settings.waveform_disk_limit_gb,
     }
+
+
+from .runtime_settings import UpdateConfig
+
+
+@app.put("/api/settings")
+def update_configuration(data: UpdateConfig, request: Request):
+    from .runtime_settings import save
+
+    return save(data, request.state.admin["username"])
 
 
 @app.get("/api/edge/status")
@@ -591,17 +719,20 @@ def edge_status():
 
 
 @app.post("/api/analysis")
-async def analysis(data: AnalysisInput):
+async def analysis(data: AnalysisInput, request: Request):
+    if data.use_llm and not request.state.admin:
+        raise HTTPException(401, "自定义模型分析需要后台登录；地图自动解读可公开查看")
     from .analysis import analyze
+    from .runtime_settings import refresh
+
+    refresh()
 
     try:
         return await analyze(data)
     except ValueError:
         raise
     except Exception as exc:
-        raise HTTPException(
-            502, "模型服务不可用；统计分析仍可使用。" + str(exc)[:200]
-        ) from exc
+        raise HTTPException(502, "模型服务不可用；统计分析仍可使用。") from exc
 
 
 @app.get("/api/stream")
@@ -634,6 +765,7 @@ def plates():
     return FileResponse(ROOT / "public/plates.geojson")
 
 
+@app.get("/admin")
 @app.get("/")
 def index():
     if (ROOT / "dist/index.html").exists():

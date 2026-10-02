@@ -195,8 +195,8 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
         assert result["status"] == "ready" and result["provider"] == "local"
         assert wave["waves"] == []
         monkeypatch.setattr(settings, "api_token", "private-test")
-        assert client.get("/api/broadcast/feed").status_code == 401
-        assert client.post("/api/broadcast/events/usgs:one/brief").status_code == 401
+        assert client.get("/api/broadcast/feed").status_code == 200
+        assert client.post("/api/broadcast/events/usgs:one/brief").status_code == 200
 
     async def queues():
         service = BroadcastService()

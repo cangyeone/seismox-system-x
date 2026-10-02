@@ -1,8 +1,10 @@
+import { useAdmin } from "./auth";
 import { useEffect, useState } from "react";
 import { Sparkles, BarChart3, ArrowRight } from "lucide-react";
 import { post, value } from "./api";
 import type { Analysis as AnalysisResult } from "./types";
 export default function AnalysisPage() {
+  const admin = useAdmin();
   const [result, setResult] = useState<AnalysisResult | null>(null),
     [days, setDays] = useState(7),
     [source, setSource] = useState("all"),
@@ -144,38 +146,47 @@ export default function AnalysisPage() {
         </div>
         <div className="assistant-body">
           <div>
-            <textarea
-              aria-label="分析问题"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              maxLength={1000}
-            />
-            <div className="assistant-options">
-              <select
-                aria-label="分析模型来源"
-                value={provider}
-                onChange={(e) => setProvider(e.target.value)}
-              >
-                <option value="local">本地小模型 / 开发板 2B</option>
-                <option value="cloud">在线大模型</option>
-              </select>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={llm}
-                  onChange={(e) => setLlm(e.target.checked)}
+            {admin ? (
+              <>
+                <textarea
+                  aria-label="分析问题"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  maxLength={1000}
                 />
-                启用模型分析
-              </label>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => run(llm)}
-              >
-                {busy ? "分析中…" : "开始分析"}
-                <ArrowRight size={15} />
-              </button>
-            </div>
+                <div className="assistant-options">
+                  <select
+                    aria-label="分析模型来源"
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  >
+                    <option value="local">本地小模型 / 开发板 2B</option>
+                    <option value="cloud">在线大模型</option>
+                  </select>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={llm}
+                      onChange={(e) => setLlm(e.target.checked)}
+                    />
+                    启用模型分析
+                  </label>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => run(llm)}
+                  >
+                    {busy ? "分析中…" : "开始分析"}
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="note">
+                此处公开展示目录统计；地图中的 AI
+                解读、地质资料和科普可直接观看。自定义模型分析请登录后台。
+              </p>
+            )}
             {error && <p className="error-text">{error}</p>}
           </div>
           <div className="analysis-text">

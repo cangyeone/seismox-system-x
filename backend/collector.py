@@ -92,10 +92,8 @@ def poll(args):
                                 "start": start.isoformat(),
                                 "end": end.isoformat(),
                                 "station_ids": ids[:32],
-                                "vp": args.vp,
-                                "vs": args.vs,
-                                "min_score": 0.35,
-                                "velocity_name": "collector-regional-baseline",
+                                **({"vp": args.vp} if args.vp is not None else {}),
+                                **({"vs": args.vs} if args.vs is not None else {}),
                             },
                         )
             telemetry(
@@ -216,8 +214,12 @@ def main():
     parser.add_argument("--window", type=int, default=300)
     parser.add_argument("--delay", type=int, default=60)
     parser.add_argument("--auto-catalog", action="store_true")
-    parser.add_argument("--vp", type=float, default=6.2)
-    parser.add_argument("--vs", type=float, default=3.5)
+    parser.add_argument(
+        "--vp", type=float, help="Override the administrator Vp for this collector"
+    )
+    parser.add_argument(
+        "--vs", type=float, help="Override the administrator Vs for this collector"
+    )
     args = parser.parse_args()
     if (
         not 1 <= args.shards <= 8

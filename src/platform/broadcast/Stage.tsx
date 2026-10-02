@@ -329,6 +329,24 @@ export default function BroadcastStage({
 }) {
   const [showSettings, setShowSettings] = useState(false),
     [fullscreenError, setFullscreenError] = useState("");
+  const [compactPanel, setCompactPanel] = useState<string | null>(null);
+  useEffect(() => setCompactPanel(null), [b.event?.id]);
+  const panels = [
+    ["waves", "波形", b.settings.showWaves],
+    ["ai", "AI 解读", b.settings.showAI],
+    ["context", "地质科普", b.settings.showGeology],
+  ] as const;
+  const available = panels.filter((p) => p[2]);
+  const automaticPanel =
+    b.elapsed / b.settings.duration < 0.3
+      ? "waves"
+      : b.elapsed / b.settings.duration < 0.65
+        ? "ai"
+        : "context";
+  const activePanel =
+    available.find((p) => p[0] === (compactPanel || automaticPanel))?.[0] ||
+    available[0]?.[0] ||
+    "none";
   const root = useRef<HTMLDivElement>(null);
   const at = b.playlist.findIndex((e) => e.id === b.event?.id);
   const next =
@@ -364,6 +382,7 @@ export default function BroadcastStage({
     <div
       ref={root}
       className={`broadcast-stage ${tour ? "is-immersive" : "is-fixed"} ${moving ? "is-moving" : "is-still"} phase-${phase}`}
+      data-compact-panel={activePanel}
       aria-label={tour ? "全屏地震演播" : "固定地震展示"}
     >
       <div className="broadcast-stars" />
@@ -555,6 +574,25 @@ export default function BroadcastStage({
         </div>
       )}
       <div className="broadcast-controls">
+        <div className="broadcast-compact-tabs" aria-label="横屏信息卡片">
+          {available.map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={activePanel === key}
+              onClick={() => setCompactPanel(key)}
+            >
+              {label}
+            </button>
+          ))}
+          {tour && (
+            <button
+              aria-pressed={!compactPanel}
+              onClick={() => setCompactPanel(null)}
+            >
+              自动切换
+            </button>
+          )}
+        </div>
         <div className="broadcast-progress">
           <span>
             {b.activeNotice

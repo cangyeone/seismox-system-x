@@ -94,7 +94,11 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-默认仅监听宿主机回环地址。对外部署时设置 `SEISMICX_API_TOKEN` 并使用带 TLS 的反向代理。启用 API token 后，工作台显示口令登录页，令牌仅保存在当前浏览器会话。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
+默认仅监听宿主机回环地址。公开首页、台站、目录、波形及演播无需口令；后台 `/admin` 使用独立用户名和密码，部署时执行 `.venv/bin/python scripts/admin_account.py` 初始化（Docker 可用 `docker compose exec api python scripts/admin_account.py`）。配置、任务明细及所有目录修改均由服务端校验管理员会话。原 `SEISMICX_API_TOKEN` 不再授予任何权限。公网部署须使用 HTTPS。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
+
+## 后台与移动端
+
+后台可调整 P/S 震相置信度、REAL 关联门槛及搜索网格、定位速度/深度/网格、连续 NPU 推理周期和台站上限、本地与在线模型接口，并修改后台账号。参数保存到数据库，下一轮生效，任务保留配置快照；模型密钥不回传浏览器。页面适应手机和桌面，手机横屏演播自动切换波形、AI、地质卡片，竖屏支持滚动查看。详见 [后台管理说明](docs/administration.md)。
 
 ## 验证
 

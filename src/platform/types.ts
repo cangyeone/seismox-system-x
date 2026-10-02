@@ -53,6 +53,7 @@ export interface Quake {
   alternate_reports?: Quake[];
 }
 export interface Overview {
+  platform_name: string;
   stations: number;
   enabled: number;
   online: number;

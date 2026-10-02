@@ -13,7 +13,15 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "auto_sync", False)
     monkeypatch.setattr(settings, "api_token", "")
     init_db()
+    from backend.auth import bootstrap
+
+    bootstrap("test-admin", "test-password")
     with TestClient(app) as client:
+        session = client.post(
+            "/api/auth/login",
+            json={"username": "test-admin", "password": "test-password"},
+        ).json()
+        client.headers["X-CSRF-Token"] = session["csrf"]
         yield client
 
 
@@ -154,7 +162,7 @@ def test_csv_and_quakeml_roundtrip(client):
 def test_auth_and_secret_redaction(client, monkeypatch):
     monkeypatch.setattr(settings, "api_token", "test-secret")
     monkeypatch.setattr(settings, "llm_api_key", "never-expose-me")
-    assert client.get("/api/stations").status_code == 401
+    assert client.get("/api/stations").status_code == 200
     response = client.get(
         "/api/settings", headers={"Authorization": "Bearer test-secret"}
     )
@@ -301,7 +309,7 @@ def test_edge_api_auth_and_cloud_secrets_are_never_exposed(client, monkeypatch):
     monkeypatch.setattr(settings, "cloud_llm_api_key", "cloud-private-key")
     monkeypatch.setattr(settings, "cloud_llm_base_url", "https://example.invalid/v1")
     monkeypatch.setattr(settings, "cloud_llm_model", "large-model")
-    assert client.get("/api/edge/status").status_code == 401
+    assert client.get("/api/edge/status").status_code == 200
     headers = {"Authorization": "Bearer test-secret"}
     edge = client.get("/api/edge/status", headers=headers)
     assert edge.status_code == 200 and edge.json()["recent_picks"] == []

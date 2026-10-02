@@ -15,8 +15,7 @@ class Settings(BaseSettings):
     catalog_poll_seconds: int = 30
     broadcast_ai_interval_seconds: int = 60
     broadcast_relay_url: str = ""
-    broadcast_relay_token: str = ""
-    api_token: str = ""
+    api_token: str = ""  # Deprecated, deliberately grants no access.
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen3:4b"
     llm_api_key: str = ""

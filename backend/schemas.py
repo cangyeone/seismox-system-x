@@ -83,7 +83,7 @@ class WindowInput(BaseModel):
         ).total_seconds()
         if not 0 < seconds <= 1800:
             raise ValueError("单批时间窗必须在 0–1800 秒内；长时间监测请分批")
-        if self.vs >= self.vp:
+        if {"vp", "vs"} <= self.model_fields_set and self.vs >= self.vp:
             raise ValueError("Vs 必须小于 Vp")
         return self
 
