@@ -1,0 +1,10 @@
+.git
+.venv
+node_modules
+runtime
+external
+.env
+dist
+pnsn_repo
+*.db
+*.log

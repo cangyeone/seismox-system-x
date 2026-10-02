@@ -7,3 +7,10 @@ app/data/
 .DS_Store
 .DS_Store
 node_modules
+runtime/
+external/
+dist/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+test-results/
