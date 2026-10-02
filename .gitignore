@@ -14,3 +14,4 @@ dist/
 .ruff_cache/
 *.egg-info/
 test-results/
+public/cesium/

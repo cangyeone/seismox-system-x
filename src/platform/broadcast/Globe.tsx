@@ -1,274 +1,232 @@
-import { memo, useEffect, useRef, useState } from "react";
-import {
-  geoDistance,
-  geoGraticule10,
-  geoOrthographic,
-  geoPath,
-  interpolateNumber,
-} from "d3";
-import type { FeatureCollection } from "geojson";
+import { useEffect, useRef, useState } from "react";
 import type { Quake, Station } from "../types";
-let geography: Promise<[FeatureCollection, FeatureCollection]> | undefined;
-function loadGeography() {
-  if (!geography)
-    geography = Promise.all(
-      ["/world.geojson", "/plates.geojson"].map((url) =>
-        fetch(url).then((r) => {
-          if (!r.ok) throw new Error("地图数据不可用");
-          return r.json();
-        }),
-      ),
-    ) as Promise<[FeatureCollection, FeatureCollection]>;
-  return geography;
-}
-export default memo(function Globe({
-  event,
-  events,
-  stations,
-  moving,
-}: {
+import type { TourSettings } from "../broadcastState";
+import type { GlobeEngine, MapReadiness } from "./globeEngine";
+import { cameraPose } from "./mapCamera";
+import type { MapCamera } from "./mapCamera";
+import CanvasGlobe from "./CanvasGlobe";
+interface Props {
   event: Quake | null;
   events: Quake[];
   stations: Station[];
   moving: boolean;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [data, setData] = useState<
-    [FeatureCollection, FeatureCollection] | null
-  >(null);
-  const [error, setError] = useState("");
-  const state = useRef({ event, events, stations, moving });
-  state.current = { event, events, stations, moving };
+  settings: TourSettings;
+  elapsed: number;
+  inset?: boolean;
+}
+export default function Globe(props: Props) {
+  const host = useRef<HTMLDivElement>(null),
+    credits = useRef<HTMLDivElement>(null);
+  const marker = useRef<HTMLDivElement>(null);
+  const current = useRef({ ...props, received: performance.now() });
+  const received =
+    props.elapsed !== current.current.elapsed ||
+    props.event?.id !== current.current.event?.id
+      ? performance.now()
+      : current.current.received;
+  current.current = { ...props, received };
+  const engine = useRef<GlobeEngine | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<MapReadiness>({
+    terrainLevel: -1,
+    terrainError: false,
+    imageryReady: false,
+    imageryError: false,
+  });
+  const [loaded, setLoaded] = useState(false);
+  const inset = !!props.inset;
   useEffect(() => {
-    let mounted = true;
-    loadGeography()
-      .then((d) => {
-        if (mounted) setData(d);
+    if (!host.current || !credits.current) return;
+    setFailed(false);
+    setLoaded(false);
+    let stopped = false,
+      visible = true,
+      raf = 0,
+      last = 0;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const observer = new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+    });
+    observer.observe(host.current);
+    void import("./globeEngine")
+      .then(({ GlobeEngine }) => {
+        if (stopped) return;
+        try {
+          const scene = new GlobeEngine(
+            host.current!,
+            credits.current!,
+            inset,
+            (s) => {
+              if (!stopped)
+                setState((previous) =>
+                  JSON.stringify(previous) === JSON.stringify(s) ? previous : s,
+                );
+            },
+            marker.current!,
+          );
+          engine.current = scene;
+          setLoaded(true);
+          let lastCamera: MapCamera | undefined,
+            lastCameraKey = "";
+          const tick = (now: number) => {
+            if (stopped) return;
+            raf = requestAnimationFrame(tick);
+            if (!visible || document.hidden || now - last < (inset ? 100 : 40))
+              return;
+            last = now;
+            const p = current.current,
+              moving = p.moving && !reduced.matches;
+            const fraction =
+              (p.elapsed + (moving ? (now - p.received) / 1000 : 0)) /
+              p.settings.duration;
+            const event = p.event;
+            let pose = inset
+              ? {
+                  longitude: event?.longitude || 0,
+                  latitude: event?.latitude || 0,
+                  range: 80000,
+                  heading:
+                    p.settings.motion && !reduced.matches
+                      ? -18 + Math.sin(fraction * Math.PI * 2) * 18
+                      : -18,
+                  pitch: -42,
+                }
+              : cameraPose(
+                  p.settings.camera,
+                  event?.longitude ?? 105,
+                  event?.latitude ?? 30,
+                  fraction,
+                  {
+                    longitude: p.settings.regionLongitude,
+                    latitude: p.settings.regionLatitude,
+                    range: p.settings.regionRange * 1000,
+                    heading: 0,
+                    pitch: -55,
+                  },
+                  p.settings.motion && !reduced.matches,
+                );
+            if (
+              !inset &&
+              host.current!.clientWidth < 540 &&
+              pose.range > 12000000
+            )
+              pose.range *= 0.7;
+            const cameraKey = [
+              event?.id,
+              event?.latitude,
+              event?.longitude,
+              p.settings.camera,
+              p.settings.regionLatitude,
+              p.settings.regionLongitude,
+              p.settings.regionRange,
+              p.settings.motion,
+              host.current!.clientWidth,
+              host.current!.clientHeight,
+            ].join(":");
+            if (!moving && cameraKey === lastCameraKey && lastCamera)
+              pose = lastCamera;
+            try {
+              scene.setSurface(inset ? "relief" : p.settings.surface);
+              scene.setData(event, p.events, p.stations);
+              const actual = scene.camera(
+                pose,
+                !inset && moving && p.settings.camera === "epicenter",
+              );
+              lastCamera = actual;
+              lastCameraKey = cameraKey;
+              scene.frame(now, moving);
+              if (host.current) {
+                host.current.dataset.rangeKm = (pose.range / 1000).toFixed(1);
+                host.current.dataset.center = `${actual.latitude.toFixed(3)},${actual.longitude.toFixed(3)}`;
+              }
+            } catch {
+              cancelAnimationFrame(raf);
+              scene.destroy();
+              engine.current = null;
+              setFailed(true);
+            }
+          };
+          raf = requestAnimationFrame(tick);
+        } catch {
+          setFailed(true);
+        }
       })
-      .catch((e) => {
-        if (mounted) setError(e.message);
+      .catch(() => {
+        if (!stopped) setFailed(true);
       });
     return () => {
-      mounted = false;
-    };
-  }, []);
-  useEffect(() => {
-    const canvas = ref.current,
-      ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx || !data) return;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    let width = 1200,
-      height = 800,
-      frame = 0,
-      last = 0,
-      phase = 0,
-      flight = 1,
-      lastId = "";
-    let center = [110, 18],
-      from = center,
-      target = center,
-      zoom = 0.95;
-    const resize = () => {
-      const box = canvas.getBoundingClientRect();
-      width = box.width;
-      height = box.height;
-      const ratio = Math.min(devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    };
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
-    const projection = geoOrthographic(),
-      path = geoPath(projection, ctx),
-      grid = geoGraticule10();
-    const draw = (stamp: number) => {
-      frame = requestAnimationFrame(draw);
-      if (document.hidden || stamp - last < 40) return; // 25 fps is ample for camera motion.
-      const dt = Math.min((stamp - last) / 1000, 0.1);
-      last = stamp;
-      const {
-        event: quake,
-        events: quakes,
-        stations: sites,
-        moving: animate,
-      } = state.current;
-      const motion = animate && !reduce.matches;
-      if (quake && quake.id !== lastId) {
-        lastId = quake.id;
-        from = [...center];
-        // Shortest longitude arc avoids a full spin across the date line.
-        const delta = ((quake.longitude - center[0] + 540) % 360) - 180;
-        target = [
-          center[0] + delta,
-          Math.max(-72, Math.min(72, quake.latitude)),
-        ];
-        flight = 0;
-      }
-      if (motion) {
-        phase += dt;
-        flight = Math.min(1, flight + dt / 3.6);
-      } else if (reduce.matches || (!animate && lastId && flight === 0))
-        flight = 1;
-      const ease = flight * flight * (3 - 2 * flight);
-      center = [
-        interpolateNumber(from[0], target[0])(ease),
-        interpolateNumber(from[1], target[1])(ease),
-      ];
-      zoom = 0.94 + 0.15 * ease + (motion ? 0.022 * Math.sin(phase / 8) : 0);
-      const cx = width < 650 ? width * 0.52 : width * 0.48,
-        cy = height * 0.45;
-      const radius = Math.min(width * 0.46, height * 0.52) * zoom;
-      projection
-        .translate([cx, cy])
-        .scale(radius)
-        .rotate([-center[0], -center[1], -8])
-        .clipAngle(90);
-      ctx.clearRect(0, 0, width, height);
-      const aura = ctx.createRadialGradient(
-        cx,
-        cy,
-        radius * 0.93,
-        cx,
-        cy,
-        radius * 1.16,
-      );
-      aura.addColorStop(0, "rgba(54,191,227,.22)");
-      aura.addColorStop(0.4, "rgba(28,105,160,.12)");
-      aura.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, width, height);
-      const ocean = ctx.createRadialGradient(
-        cx - radius * 0.45,
-        cy - radius * 0.6,
-        radius * 0.05,
-        cx,
-        cy,
-        radius * 1.1,
-      );
-      ocean.addColorStop(0, "#123849");
-      ocean.addColorStop(0.5, "#0b202f");
-      ocean.addColorStop(1, "#06111d");
-      ctx.beginPath();
-      path({ type: "Sphere" });
-      ctx.fillStyle = ocean;
-      ctx.fill();
-      ctx.strokeStyle = "#477b96";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.beginPath();
-      path(grid);
-      ctx.strokeStyle = "rgba(93,170,191,.14)";
-      ctx.lineWidth = 0.65;
-      ctx.stroke();
-      for (const feature of data[0].features) {
-        ctx.beginPath();
-        path(feature);
-        ctx.fillStyle = "#204959";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(108,209,209,.65)";
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      path(data[1]);
-      ctx.strokeStyle = "rgba(239,156,95,.48)";
-      ctx.lineWidth = 0.85;
-      ctx.setLineDash([3, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const visible = (lon: number, lat: number) =>
-        geoDistance([center[0], center[1]], [lon, lat]) < Math.PI / 2;
-      for (const station of sites) {
-        if (!visible(station.longitude, station.latitude)) continue;
-        const p = projection([station.longitude, station.latitude]);
-        if (!p) continue;
-        ctx.beginPath();
-        ctx.moveTo(p[0], p[1] - 2.7);
-        ctx.lineTo(p[0] + 2.6, p[1] + 2);
-        ctx.lineTo(p[0] - 2.6, p[1] + 2);
-        ctx.closePath();
-        ctx.fillStyle = station.status === "online" ? "#59e7d2" : "#547d89";
-        ctx.fill();
-      }
-      for (const q of quakes) {
-        if (!visible(q.longitude, q.latitude) || q.id === quake?.id) continue;
-        const p = projection([q.longitude, q.latitude]);
-        if (!p) continue;
-        ctx.beginPath();
-        ctx.arc(
-          p[0],
-          p[1],
-          Math.max(1.5, (q.magnitude || 2) * 0.65),
-          0,
-          Math.PI * 2,
-        );
-        ctx.strokeStyle = "rgba(255,186,103,.55)";
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-      }
-      // Physical globe shading stays separate from the illustrative epicenter pulse.
-      const shadow = ctx.createRadialGradient(
-        cx - radius * 0.35,
-        cy - radius * 0.35,
-        radius * 0.1,
-        cx,
-        cy,
-        radius * 1.02,
-      );
-      shadow.addColorStop(0, "rgba(0,0,0,0)");
-      shadow.addColorStop(0.55, "rgba(0,5,15,.05)");
-      shadow.addColorStop(1, "rgba(0,4,14,.75)");
-      ctx.beginPath();
-      path({ type: "Sphere" });
-      ctx.fillStyle = shadow;
-      ctx.fill();
-      if (quake && visible(quake.longitude, quake.latitude)) {
-        const p = projection([quake.longitude, quake.latitude]);
-        if (p) {
-          for (let ring = 0; ring < 4; ring++) {
-            const fraction = ((motion ? phase / 3 : 0.3) + ring / 4) % 1;
-            ctx.beginPath();
-            ctx.arc(p[0], p[1], 8 + fraction * 72, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(255,189,105,${(1 - fraction) * 0.7})`;
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-          }
-          ctx.shadowColor = "#ffbd69";
-          ctx.shadowBlur = 25;
-          ctx.beginPath();
-          ctx.arc(p[0], p[1], 5.5, 0, Math.PI * 2);
-          ctx.fillStyle = "#ffe3a3";
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          ctx.strokeStyle = "rgba(255,222,172,.7)";
-          ctx.beginPath();
-          ctx.moveTo(p[0] - 16, p[1]);
-          ctx.lineTo(p[0] - 10, p[1]);
-          ctx.moveTo(p[0] + 10, p[1]);
-          ctx.lineTo(p[0] + 16, p[1]);
-          ctx.stroke();
-        }
-      }
-    };
-    frame = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(frame);
+      stopped = true;
+      cancelAnimationFrame(raf);
       observer.disconnect();
+      engine.current?.destroy();
+      engine.current = null;
     };
-  }, [data]);
+  }, [inset, attempt]);
+  const label = failed
+    ? "当前设备无法启用三维渲染"
+    : state.terrainError
+      ? state.terrainLevel < 0
+        ? "地形源暂不可用 · 椭球底图"
+        : "部分地形暂缺 · 保留已有精度"
+      : state.imageryError
+        ? "底图连接受限 · 部分区域暂缺"
+        : !state.imageryReady
+          ? "正在加载开放底图"
+          : state.terrainLevel < 0
+            ? "正在加载真实高程"
+            : "真实三维地形 · 高程 ×2";
   return (
-    <>
-      <canvas
-        ref={ref}
-        className="broadcast-globe"
-        role="img"
-        aria-label={`全球台站、板块边界与地震分布${event ? `，当前震中 ${event.place}` : ""}`}
+    <div
+      className={
+        inset ? "broadcast-terrain-scene" : "broadcast-globe broadcast-globe-3d"
+      }
+      data-renderer={failed ? "fallback" : loaded ? "cesium" : "loading"}
+      data-terrain-level={state.terrainLevel}
+      data-imagery-ready={state.imageryReady}
+    >
+      <div
+        ref={host}
+        className="broadcast-cesium"
+        aria-label={inset ? "震中当地三维地形" : "三维地球与震中位置"}
       />
-      {error && (
-        <div className="broadcast-map-error">{error}，目录信息仍可查看</div>
+      {failed && !inset && (
+        <CanvasGlobe
+          event={props.event}
+          events={props.events}
+          stations={props.stations}
+          moving={props.moving}
+          settings={props.settings}
+        />
       )}
-    </>
+      <div ref={credits} className="broadcast-engine-credits" />
+      <div
+        ref={marker}
+        className={`broadcast-epicenter ${props.moving ? "" : "is-paused"}`}
+        aria-hidden="true"
+      >
+        <i className="broadcast-epicenter-glow" />
+        <i className="broadcast-epicenter-ring" />
+        <i className="broadcast-epicenter-ring second" />
+        <i className="broadcast-epicenter-dot" />
+        <span>
+          {inset
+            ? "震中"
+            : `震中 · ${props.event?.magnitude_type || "M"} ${props.event?.magnitude?.toFixed(1) ?? "—"}`}
+        </span>
+      </div>
+      <div className="broadcast-map-status" role="status">
+        <i className={state.terrainLevel >= 0 && !failed ? "ready" : ""} />
+        {label}
+        {failed && (
+          <button onClick={() => setAttempt((n) => n + 1)}>重试三维</button>
+        )}
+      </div>
+      {inset && (
+        <div className="broadcast-terrain-caption">
+          震中周边 · 开放 DEM / NASA 地形晕渲
+        </div>
+      )}
+    </div>
   );
-});
+}

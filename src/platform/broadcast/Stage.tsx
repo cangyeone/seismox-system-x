@@ -18,7 +18,11 @@ import {
 } from "lucide-react";
 import type { Quake, Station, Wave } from "../types";
 import { api, post, time, value } from "../api";
-import type { BroadcastController } from "../broadcastState";
+import type {
+  BroadcastController,
+  CameraMode,
+  MapSurface,
+} from "../broadcastState";
 import Globe from "./Globe";
 import "./broadcast.css";
 
@@ -391,6 +395,8 @@ export default function BroadcastStage({
         events={b.playlist}
         stations={stations}
         moving={moving}
+        settings={b.settings}
+        elapsed={b.elapsed}
       />
       <div className="broadcast-vignette" />
       <header className="broadcast-header">
@@ -416,6 +422,50 @@ export default function BroadcastStage({
           </span>
         </div>
       </header>
+      <nav className="broadcast-map-tools" aria-label="三维地图视角">
+        <div className="broadcast-camera-modes">
+          {(
+            [
+              ["epicenter", "震中巡游"],
+              ["region", "固定区域"],
+              ["global", "全球视角"],
+            ] as [CameraMode, string][]
+          ).map(([camera, title]) => (
+            <button
+              key={camera}
+              aria-pressed={b.settings.camera === camera}
+              onClick={() => b.setSettings({ ...b.settings, camera })}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        <div className="broadcast-map-surfaces">
+          {(
+            [
+              ["satellite", "卫星底图"],
+              ["relief", "地形晕渲"],
+            ] as [MapSurface, string][]
+          ).map(([surface, title]) => (
+            <button
+              key={surface}
+              aria-pressed={b.settings.surface === surface}
+              onClick={() => b.setSettings({ ...b.settings, surface })}
+            >
+              {title}
+            </button>
+          ))}
+          <button
+            onClick={() => setShowSettings(true)}
+            aria-label="调整地图区域"
+          >
+            调整区域
+          </button>
+          <a href="/map-sources.html" target="_blank" rel="noreferrer">
+            数据来源
+          </a>
+        </div>
+      </nav>
       {event ? (
         <>
           <section
@@ -526,6 +576,15 @@ export default function BroadcastStage({
             )}
             {b.settings.showGeology && (
               <section className="broadcast-card broadcast-context">
+                <Globe
+                  event={event}
+                  events={[]}
+                  stations={[]}
+                  moving={moving}
+                  settings={b.settings}
+                  elapsed={b.elapsed}
+                  inset
+                />
                 <div className="broadcast-card-title">
                   <Globe2 size={20} />
                   <h3>
@@ -717,6 +776,103 @@ export default function BroadcastStage({
             </button>
           </header>
           <p>设置保存在当前浏览器。新速报按相同筛选插播。</p>
+          <fieldset className="broadcast-region-settings">
+            <legend>固定区域 / 全球朝向</legend>
+            <div className="broadcast-region-coordinates">
+              <label>
+                中心纬度
+                <input
+                  aria-label="中心纬度"
+                  type="number"
+                  min="-85"
+                  max="85"
+                  step="0.1"
+                  value={b.settings.regionLatitude}
+                  onChange={(e) =>
+                    b.setSettings({
+                      ...b.settings,
+                      regionLatitude: Math.max(
+                        -85,
+                        Math.min(85, +e.target.value),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                中心经度
+                <input
+                  aria-label="中心经度"
+                  type="number"
+                  min="-180"
+                  max="180"
+                  step="0.1"
+                  value={b.settings.regionLongitude}
+                  onChange={(e) =>
+                    b.setSettings({
+                      ...b.settings,
+                      regionLongitude: Math.max(
+                        -180,
+                        Math.min(180, +e.target.value),
+                      ),
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              区域镜头距离
+              <select
+                aria-label="区域镜头距离"
+                value={b.settings.regionRange}
+                onChange={(e) =>
+                  b.setSettings({ ...b.settings, regionRange: +e.target.value })
+                }
+              >
+                {[25, 80, 250, 800, 1500, 3500, 7000, 12000, 20000].map(
+                  (km) => (
+                    <option key={km} value={km}>
+                      {km.toLocaleString()} km
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <div className="broadcast-region-actions">
+              <button
+                disabled={!event}
+                onClick={() =>
+                  event &&
+                  b.setSettings({
+                    ...b.settings,
+                    camera: "region",
+                    regionLatitude: event.latitude,
+                    regionLongitude: event.longitude,
+                    regionRange: 250,
+                  })
+                }
+              >
+                固定当前震中
+              </button>
+              <button
+                onClick={() =>
+                  b.setSettings({
+                    ...b.settings,
+                    camera: "region",
+                    regionLatitude: 35,
+                    regionLongitude: 105,
+                    regionRange: 3500,
+                  })
+                }
+              >
+                中国区域
+              </button>
+            </div>
+            <small>
+              固定视角不随事件移动。卫星底图为历史合成影像；地形高程展示放大 2
+              倍，脉冲与光柱为震中示意。
+            </small>
+          </fieldset>
           <label>
             每个事件时长
             <select

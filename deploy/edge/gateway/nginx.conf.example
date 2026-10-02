@@ -8,6 +8,11 @@ http {
   default_type application/octet-stream;
   access_log /var/log/nginx/seismicx-access.log;
   server_tokens off;
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_comp_level 5;
+  gzip_types application/javascript text/javascript text/css application/json image/svg+xml;
   server {
     listen 80;
     server_name PUBLIC_RELAY_IP;

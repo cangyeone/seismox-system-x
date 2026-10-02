@@ -3,6 +3,8 @@ import { api } from "./api";
 import type { Quake } from "./types";
 
 export type DisplayMode = "map" | "fixed" | "tour";
+export type CameraMode = "epicenter" | "region" | "global";
+export type MapSurface = "satellite" | "relief";
 export type Bulletin = Quake & { seq: number; received_at: string };
 export interface BroadcastFeed {
   events: Quake[];
@@ -30,6 +32,11 @@ export interface TourSettings {
   showWaves: boolean;
   motion: boolean;
   candidates: boolean;
+  camera: CameraMode;
+  surface: MapSurface;
+  regionLatitude: number;
+  regionLongitude: number;
+  regionRange: number;
 }
 const defaults: TourSettings = {
   duration: 40,
@@ -41,6 +48,11 @@ const defaults: TourSettings = {
   showWaves: true,
   motion: true,
   candidates: false,
+  camera: "epicenter",
+  surface: "satellite",
+  regionLatitude: 35,
+  regionLongitude: 105,
+  regionRange: 3500,
 };
 function readSettings(): TourSettings {
   try {
@@ -67,6 +79,19 @@ function readSettings(): TourSettings {
       source: ["all", "USGS", "CENC", "SeismicX"].includes(raw.source)
         ? raw.source
         : "all",
+      camera: ["epicenter", "region", "global"].includes(raw.camera)
+        ? raw.camera
+        : "epicenter",
+      surface: raw.surface === "relief" ? "relief" : "satellite",
+      regionLatitude: Number.isFinite(raw.regionLatitude)
+        ? Math.max(-85, Math.min(85, raw.regionLatitude))
+        : 35,
+      regionLongitude: Number.isFinite(raw.regionLongitude)
+        ? Math.max(-180, Math.min(180, raw.regionLongitude))
+        : 105,
+      regionRange: Number.isFinite(raw.regionRange)
+        ? Math.max(25, Math.min(20000, raw.regionRange))
+        : 3500,
     };
   } catch {
     return defaults;

@@ -50,7 +50,9 @@ async def lifespan(app):
     refresh()
     from .broadcast import BroadcastService
     from .broadcast_feeds import run_feeds
+    from .map_tiles import TileCache
 
+    app.state.map_tiles = TileCache(settings.data_dir / "map-tiles")
     app.state.broadcast = BroadcastService()
     app.state.broadcast.start()
     tasks = (
@@ -63,6 +65,7 @@ async def lifespan(app):
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await app.state.broadcast.stop()
+    await app.state.map_tiles.close()
 
 
 app = FastAPI(
@@ -76,6 +79,9 @@ app = FastAPI(
 from .auth import router as auth_router
 
 app.include_router(auth_router)
+from .map_tiles import router as map_router
+
+app.include_router(map_router)
 
 
 @app.middleware("http")
@@ -100,6 +106,7 @@ async def authenticate(request: Request, call_next):
         }
         or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
         or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+        or re.fullmatch(r"/api/map/tiles/[^/]+/-?\d+/-?\d+/-?\d+", path)
     )
     public_post = method == "POST" and (
         path in {"/api/auth/login", "/api/analysis"}
@@ -125,7 +132,9 @@ async def authenticate(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
-    if path.startswith("/api/"):
+    if path.startswith("/api/") and not (
+        path.startswith("/api/map/tiles/") and response.status_code == 200
+    ):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -753,6 +762,13 @@ async def stream():
 
 if (ROOT / "dist/assets").is_dir():
     app.mount("/assets", StaticFiles(directory=ROOT / "dist/assets"), name="assets")
+if (ROOT / "dist/cesium").is_dir():
+    app.mount("/cesium", StaticFiles(directory=ROOT / "dist/cesium"), name="cesium")
+
+
+@app.get("/map-sources.html")
+def map_sources():
+    return FileResponse(ROOT / "public/map-sources.html")
 
 
 @app.get("/world.geojson")
