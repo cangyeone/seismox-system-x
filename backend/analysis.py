@@ -119,7 +119,23 @@ async def analyze(data):
             "model": None,
         }
     messages, bound, output = build_messages(summary, data.question, data.provider)
-    cloud = data.provider == "cloud"
+    payload, model = await complete(messages, output, data.provider)
+    return {
+        "statistics": summary,
+        "mode": "llm",
+        "text": payload["choices"][0]["message"]["content"],
+        "model": model,
+        "provider": data.provider,
+        "input_token_upper_bound": bound,
+        "max_output_tokens": output,
+        "total_budget": bound + output,
+        "usage": payload.get("usage"),
+    }
+
+
+async def complete(messages, output, provider="local"):
+    """One shared NPU lease for analysis and broadcast; cloud is explicit only."""
+    cloud = provider == "cloud"
     endpoint = settings.cloud_llm_base_url if cloud else settings.llm_base_url
     model = settings.cloud_llm_model if cloud else settings.llm_model
     key = settings.cloud_llm_api_key if cloud else settings.llm_api_key
@@ -159,15 +175,4 @@ async def analyze(data):
                 if settings.edge_enabled and not cloud:
                     state("llm", {"busy": False, "model": model, "finished_at": now()})
 
-    payload = await asyncio.to_thread(request_model)
-    return {
-        "statistics": summary,
-        "mode": "llm",
-        "text": payload["choices"][0]["message"]["content"],
-        "model": model,
-        "provider": data.provider,
-        "input_token_upper_bound": bound,
-        "max_output_tokens": output,
-        "total_budget": bound + output,
-        "usage": payload.get("usage"),
-    }
+    return await asyncio.to_thread(request_model), model

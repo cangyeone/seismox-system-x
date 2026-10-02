@@ -109,3 +109,7 @@ npm audit
 真实测试方法和结果见 [验证记录](docs/validation.md)。CI 使用隔离临时数据库，不依赖外网波形或本地 LLM。
 
 底图为 Natural Earth 数据（public domain），通过原项目所用 GeoJSON 源缓存于 `public/world.geojson`。设计基准见 `docs/design/monitoring-concept.png`，界面不使用该概念图中的演示数值。
+
+## 地震演播与直播
+
+首页地图支持固定显示和全屏动画演播：全球 / 中国地震台网速报插播、近期地震自动轮播、真实震中距—时间波形、本地 Qwen 解读、带来源的区域地质与科普。直播窗口可用 `/?view=broadcast`，并由 OBS 采集。参数、数据含义和部署方法见 [演播说明](docs/broadcast.md)。

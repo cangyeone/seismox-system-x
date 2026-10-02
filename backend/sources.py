@@ -83,6 +83,7 @@ def sync_catalog():
                     __import__("json").dumps(
                         {
                             "url": p.get("url"),
+                            "detail": p.get("detail"),
                             "updated": p.get("updated"),
                             "feed_generated": data.get("metadata", {}).get("generated"),
                         }

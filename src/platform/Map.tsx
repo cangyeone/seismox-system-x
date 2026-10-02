@@ -9,12 +9,14 @@ export default function WorldMap({
   onEvent,
   onStation,
   selected,
+  alertId,
 }: {
   stations: Station[];
   events: Quake[];
   onEvent: (e: Quake) => void;
   onStation?: (s: Station) => void;
   selected?: string;
+  alertId?: string;
 }) {
   const [world, setWorld] = useState<FeatureCollection | null>(null),
     [zoom, setZoom] = useState(1),
@@ -84,6 +86,14 @@ export default function WorldMap({
                     }}
                     aria-label={`${e.place} M${e.magnitude}`}
                   >
+                    {alertId === e.id && (
+                      <circle
+                        cx={p[0]}
+                        cy={p[1]}
+                        r={r + 4}
+                        className="new-quake-pulse"
+                      />
+                    )}
                     <circle
                       cx={p[0]}
                       cy={p[1]}

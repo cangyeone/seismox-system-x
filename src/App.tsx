@@ -2,7 +2,18 @@ import StationsPage from "./platform/StationsPage";
 import OverviewPage from "./platform/OverviewPage";
 import EdgePage from "./platform/Edge";
 import Access from "./platform/Access";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { useBroadcast } from "./platform/broadcastState";
+import "./platform/broadcast/broadcast.css";
+const BroadcastStage = lazy(() => import("./platform/broadcast/Stage"));
 import {
   Activity,
   Radio,
@@ -46,6 +57,7 @@ const navigation = [
 ];
 export default function App() {
   const [locked, setLocked] = useState(false);
+  const broadcast = useBroadcast(locked);
   const [liveStation, setLiveStation] = useState<Station | null>(null);
   const [page, setPage] = useState("overview"),
     [events, setEvents] = useState<Quake[]>([]),
@@ -161,296 +173,357 @@ export default function App() {
       />
     );
   return (
-    <div className="app-shell">
-      <aside className={"sidebar " + (menu ? "open" : "")}>
-        <div className="brand">
-          SEISMIC <b>X</b>
-          <small>边缘推理平台</small>
-        </div>
-        <button
-          className="mobile-close icon-button"
-          aria-label="关闭导航"
-          onClick={() => setMenu(false)}
-        >
-          <X />
-        </button>
-        <nav>
-          {navigation.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              className={page === id ? "active" : ""}
-              onClick={() => navigate(id)}
-            >
-              <Icon size={19} />
-              {label}
-              {id === "review" && !!overview?.candidates && (
-                <em>{overview.candidates}</em>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="mini-wave">╱╲╱╲│╱╲╱</div>
-          <span>从连续波形，到地震目录</span>
-          <small>
-            SEISMIC X <span>v2.0</span>
-          </small>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <button
-            className="mobile-menu icon-button"
-            aria-label="打开导航"
-            onClick={() => setMenu(true)}
-          >
-            <Menu />
-          </button>
-          <span className="breadcrumb">
-            观测工作台 <ChevronRight size={14} />{" "}
-            {navigation.find((n) => n.id === page)?.label}
-            {selected && " / 事件复核"}
-          </span>
-          <div className="topbar-actions">
-            <span className="utc">
-              <i />
-              UTC <b>{time(clock.toISOString())}</b>
-            </span>
-            <button onClick={sync} disabled={refreshing}>
-              <RefreshCw size={15} className={refreshing ? "spin" : ""} />
-              刷新数据
-            </button>
+    <>
+      <div
+        className="app-shell"
+        inert={broadcast.mode === "tour" ? true : undefined}
+        aria-hidden={broadcast.mode === "tour" ? true : undefined}
+      >
+        <aside className={"sidebar " + (menu ? "open" : "")}>
+          <div className="brand">
+            SEISMIC <b>X</b>
+            <small>边缘推理平台</small>
           </div>
-        </header>
-        <main>
-          {error && (
-            <div className="alert error-text">
-              {error}
-              {error.includes("令牌") && (
-                <button onClick={() => navigate("settings")}>设置令牌</button>
-              )}
-            </div>
-          )}
-          {notice && (
-            <div className="alert">
-              <span>{notice}</span>
+          <button
+            className="mobile-close icon-button"
+            aria-label="关闭导航"
+            onClick={() => setMenu(false)}
+          >
+            <X />
+          </button>
+          <nav>
+            {navigation.map(({ id, label, icon: Icon }) => (
               <button
-                className="icon-button"
-                aria-label="关闭提示"
-                onClick={() => setNotice("")}
+                key={id}
+                className={page === id ? "active" : ""}
+                onClick={() => navigate(id)}
               >
-                <X size={15} />
+                <Icon size={19} />
+                {label}
+                {id === "review" && !!overview?.candidates && (
+                  <em>{overview.candidates}</em>
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="mini-wave">╱╲╱╲│╱╲╱</div>
+            <span>从连续波形，到地震目录</span>
+            <small>
+              SEISMIC X <span>v2.0</span>
+            </small>
+          </div>
+        </aside>
+        <div className="main-shell">
+          <header className="topbar">
+            <button
+              className="mobile-menu icon-button"
+              aria-label="打开导航"
+              onClick={() => setMenu(true)}
+            >
+              <Menu />
+            </button>
+            <span className="breadcrumb">
+              观测工作台 <ChevronRight size={14} />{" "}
+              {navigation.find((n) => n.id === page)?.label}
+              {selected && " / 事件复核"}
+            </span>
+            <div className="topbar-actions">
+              <span className="utc">
+                <i />
+                UTC <b>{time(clock.toISOString())}</b>
+              </span>
+              <button onClick={sync} disabled={refreshing}>
+                <RefreshCw size={15} className={refreshing ? "spin" : ""} />
+                刷新数据
               </button>
             </div>
-          )}
-          {selected ? (
-            <EventDetail
-              id={selected}
-              onBack={() => setSelected(null)}
-              onChange={reload}
-            />
-          ) : (
-            <>
-              {page === "overview" && (
-                <OverviewPage
-                  overview={overview}
-                  events={events}
-                  stations={stations}
-                  navigate={navigate}
-                  onSelect={onSelect}
-                  setQuery={setQuery}
-                />
-              )}
-              {page === "edge" && <EdgePage />}
-              {page === "stations" && (
-                <StationsPage
-                  stations={stations}
-                  filteredStations={filteredStations}
-                  selectedStations={selectedStations}
-                  setSelectedStations={setSelectedStations}
-                  query={query}
-                  setQuery={setQuery}
-                  setModal={setModal}
-                  onSelect={onSelect}
-                  setLiveStation={setLiveStation}
-                  toggleStation={toggleStation}
-                />
-              )}
-              {["catalog", "review", "history"].includes(page) && (
-                <>
-                  <div className="page-heading">
-                    <div>
-                      <h1>
-                        {page === "catalog"
-                          ? "地震目录"
-                          : page === "review"
-                            ? "人工复核"
-                            : "历史地震监测"}
-                      </h1>
-                      <p>
-                        {page === "review"
-                          ? "校正震相与震级，检查定位质量，形成可追溯的地震目录"
-                          : page === "history"
-                            ? "录入已知地震，回放历史波形，复查检测与定位结果"
-                            : "外部参考目录与自动检测结果保留独立来源"}
-                      </p>
+          </header>
+          <main>
+            {error && (
+              <div className="alert error-text">
+                {error}
+                {error.includes("令牌") && (
+                  <button onClick={() => navigate("settings")}>设置令牌</button>
+                )}
+              </div>
+            )}
+            {notice && (
+              <div className="alert">
+                <span>{notice}</span>
+                <button
+                  className="icon-button"
+                  aria-label="关闭提示"
+                  onClick={() => setNotice("")}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+            {selected ? (
+              <EventDetail
+                id={selected}
+                onBack={() => setSelected(null)}
+                onChange={reload}
+              />
+            ) : (
+              <>
+                {page === "overview" && (
+                  <OverviewPage
+                    broadcast={broadcast}
+                    overview={overview}
+                    events={events}
+                    stations={stations}
+                    navigate={navigate}
+                    onSelect={onSelect}
+                    setQuery={setQuery}
+                  />
+                )}
+                {page === "edge" && <EdgePage />}
+                {page === "stations" && (
+                  <StationsPage
+                    stations={stations}
+                    filteredStations={filteredStations}
+                    selectedStations={selectedStations}
+                    setSelectedStations={setSelectedStations}
+                    query={query}
+                    setQuery={setQuery}
+                    setModal={setModal}
+                    onSelect={onSelect}
+                    setLiveStation={setLiveStation}
+                    toggleStation={toggleStation}
+                  />
+                )}
+                {["catalog", "review", "history"].includes(page) && (
+                  <>
+                    <div className="page-heading">
+                      <div>
+                        <h1>
+                          {page === "catalog"
+                            ? "地震目录"
+                            : page === "review"
+                              ? "人工复核"
+                              : "历史地震监测"}
+                        </h1>
+                        <p>
+                          {page === "review"
+                            ? "校正震相与震级，检查定位质量，形成可追溯的地震目录"
+                            : page === "history"
+                              ? "录入已知地震，回放历史波形，复查检测与定位结果"
+                              : "外部参考目录与自动检测结果保留独立来源"}
+                        </p>
+                      </div>
+                      <button onClick={() => setModal("event")}>
+                        <Plus size={15} />
+                        录入地震
+                      </button>
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          download(
+                            `/catalog/export?monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
+                            "seismicx-catalog.csv",
+                          ).catch((e) => setError(e.message))
+                        }
+                      >
+                        <Download size={15} />
+                        导出 CSV
+                      </button>
+                      <button
+                        onClick={() =>
+                          download(
+                            `/catalog/export?format=quakeml&monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
+                            "seismicx-catalog.xml",
+                          ).catch((e) => setError(e.message))
+                        }
+                      >
+                        QuakeML
+                      </button>
                     </div>
-                    <button onClick={() => setModal("event")}>
-                      <Plus size={15} />
-                      录入地震
-                    </button>
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        download(
-                          `/catalog/export?monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
-                          "seismicx-catalog.csv",
-                        ).catch((e) => setError(e.message))
-                      }
-                    >
-                      <Download size={15} />
-                      导出 CSV
-                    </button>
-                    <button
-                      onClick={() =>
-                        download(
-                          `/catalog/export?format=quakeml&monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
-                          "seismicx-catalog.xml",
-                        ).catch((e) => setError(e.message))
-                      }
-                    >
-                      QuakeML
-                    </button>
-                  </div>
-                  <div className="filterbar">
-                    <div className="search">
-                      <Search size={16} />
-                      <input
-                        value={query}
-                        onChange={(e) => {
-                          setQuery(e.target.value);
-                          setOffset(0);
-                        }}
-                        placeholder="搜索地点或事件编号"
-                      />
-                    </div>
-                    <select
-                      value={source}
-                      onChange={(e) => {
-                        setSource(e.target.value);
-                        setOffset(0);
-                      }}
-                    >
-                      <option value="all">全部来源</option>
-                      <option value="USGS">USGS 参考目录</option>
-                      <option value="SeismicX">SeismicX 检测</option>
-                      <option value="manual">人工录入</option>
-                    </select>
-                    {page !== "review" && (
+                    <div className="filterbar">
+                      <div className="search">
+                        <Search size={16} />
+                        <input
+                          value={query}
+                          onChange={(e) => {
+                            setQuery(e.target.value);
+                            setOffset(0);
+                          }}
+                          placeholder="搜索地点或事件编号"
+                        />
+                      </div>
                       <select
-                        value={status}
+                        value={source}
                         onChange={(e) => {
-                          setStatus(e.target.value);
+                          setSource(e.target.value);
                           setOffset(0);
                         }}
                       >
-                        <option value="all">全部状态</option>
-                        <option value="reviewed">已复核</option>
-                        <option value="candidate">待复核</option>
-                        <option value="external">外部目录</option>
+                        <option value="all">全部来源</option>
+                        <option value="USGS">USGS 参考目录</option>
+                        <option value="SeismicX">SeismicX 检测</option>
+                        <option value="manual">人工录入</option>
                       </select>
-                    )}
-                    <span>共 {total} 个事件</span>
-                  </div>
-                  <section className="panel">
-                    <CatalogTable events={events} onSelect={onSelect} />
-                  </section>
-                  <div className="pagination">
-                    <button
-                      disabled={offset === 0}
-                      onClick={() => setOffset(Math.max(0, offset - 200))}
-                    >
-                      上一页
-                    </button>
-                    <span>
-                      {offset + 1}–{Math.min(offset + 200, total)} / {total}
-                    </span>
-                    <button
-                      disabled={offset + 200 >= total}
-                      onClick={() => setOffset(offset + 200)}
-                    >
-                      下一页
-                    </button>
-                  </div>
-                  {page === "review" && <Jobs jobs={jobs} />}
-                </>
-              )}
-              {page === "analysis" && <AnalysisPage />}
-              {page === "settings" && <SettingsPage jobs={jobs} />}
-            </>
-          )}
-        </main>
-        <footer className="statusbar">
-          <span>
-            <Database size={15} /> 数据源{" "}
-            <i
-              className={
-                "status-dot " + (overview?.sources.catalog?.ok ? "" : "off")
-              }
-            />
-            {overview?.sources.catalog?.ok ? "USGS 已连接" : "等待连接"}
-            <span className="status-secondary"> / {String(overview?.collector?.server || "公共 FDSN")}</span>
-          </span>
-          <span>
-            <Signal size={15} /> 采集{" "}
-            <i
-              className={
-                "status-dot " +
-                (fresh(String(overview?.collector?.heartbeat || ""))
-                  ? ""
-                  : "off")
-              }
-            />
-            {fresh(String(overview?.collector?.heartbeat || ""))
-              ? "运行中"
-              : "未运行"}
-          </span>
-          <span>
-            <Activity size={15} /> 编目{" "}
-            <i
-              className={
-                "status-dot " +
-                (fresh(overview?.worker?.heartbeat) ? "" : "off")
-              }
-            />
-            {fresh(overview?.worker?.heartbeat) ? "就绪" : "工作进程未启动"}
-          </span>
-          <span className="status-secondary">自动刷新 8 s · 所有时间 UTC</span>
-        </footer>
+                      {page !== "review" && (
+                        <select
+                          value={status}
+                          onChange={(e) => {
+                            setStatus(e.target.value);
+                            setOffset(0);
+                          }}
+                        >
+                          <option value="all">全部状态</option>
+                          <option value="reviewed">已复核</option>
+                          <option value="candidate">待复核</option>
+                          <option value="external">外部目录</option>
+                        </select>
+                      )}
+                      <span>共 {total} 个事件</span>
+                    </div>
+                    <section className="panel">
+                      <CatalogTable events={events} onSelect={onSelect} />
+                    </section>
+                    <div className="pagination">
+                      <button
+                        disabled={offset === 0}
+                        onClick={() => setOffset(Math.max(0, offset - 200))}
+                      >
+                        上一页
+                      </button>
+                      <span>
+                        {offset + 1}–{Math.min(offset + 200, total)} / {total}
+                      </span>
+                      <button
+                        disabled={offset + 200 >= total}
+                        onClick={() => setOffset(offset + 200)}
+                      >
+                        下一页
+                      </button>
+                    </div>
+                    {page === "review" && <Jobs jobs={jobs} />}
+                  </>
+                )}
+                {page === "analysis" && <AnalysisPage />}
+                {page === "settings" && <SettingsPage jobs={jobs} />}
+              </>
+            )}
+          </main>
+          <footer className="statusbar">
+            <span>
+              <Database size={15} /> 数据源{" "}
+              <i
+                className={
+                  "status-dot " + (overview?.sources.catalog?.ok ? "" : "off")
+                }
+              />
+              {overview?.sources.catalog?.ok ? "USGS 已连接" : "等待连接"}
+              <span className="status-secondary">
+                {" "}
+                / {String(overview?.collector?.server || "公共 FDSN")}
+              </span>
+            </span>
+            <span>
+              <Signal size={15} /> 采集{" "}
+              <i
+                className={
+                  "status-dot " +
+                  (fresh(String(overview?.collector?.heartbeat || ""))
+                    ? ""
+                    : "off")
+                }
+              />
+              {fresh(String(overview?.collector?.heartbeat || ""))
+                ? "运行中"
+                : "未运行"}
+            </span>
+            <span>
+              <Activity size={15} /> 编目{" "}
+              <i
+                className={
+                  "status-dot " +
+                  (fresh(overview?.worker?.heartbeat) ? "" : "off")
+                }
+              />
+              {fresh(overview?.worker?.heartbeat) ? "就绪" : "工作进程未启动"}
+            </span>
+            <span className="status-secondary">
+              自动刷新 8 s · 所有时间 UTC
+            </span>
+          </footer>
+        </div>
+        {liveStation && (
+          <LiveStation
+            station={liveStation}
+            onClose={() => setLiveStation(null)}
+          />
+        )}
+        {modal === "event" && (
+          <EventForm onClose={() => setModal("")} onSaved={reload} />
+        )}{" "}
+        {modal === "station" && (
+          <StationForm onClose={() => setModal("")} onSaved={reload} />
+        )}{" "}
+        {modal === "detect" && (
+          <DetectionForm
+            stations={stations}
+            selected={selectedStations.slice(0, 32)}
+            onClose={() => setModal("")}
+            onSaved={() => {
+              reload();
+              setNotice("任务已提交，可在数据与模型页查看进度。");
+            }}
+          />
+        )}
       </div>
-      {liveStation && (
-        <LiveStation
-          station={liveStation}
-          onClose={() => setLiveStation(null)}
-        />
+      {broadcast.mode === "tour" &&
+        createPortal(
+          <Suspense
+            fallback={
+              <div className="broadcast-stage is-immersive">
+                <div className="broadcast-empty">正在准备地震演播…</div>
+              </div>
+            }
+          >
+            <BroadcastStage
+              controller={broadcast}
+              stations={stations}
+              onDetail={onSelect}
+            />
+          </Suspense>,
+          document.body,
+        )}
+      {broadcast.notice && broadcast.mode !== "tour" && (
+        <div className="broadcast-notice" role="status">
+          <Activity size={22} />
+          <div>
+            <h4>收到新速报 · {broadcast.notice.source}</h4>
+            <p>
+              M {value(broadcast.notice.magnitude)} · {broadcast.notice.place}
+            </p>
+            <small>
+              {time(broadcast.notice.origin_time)} UTC · 深度{" "}
+              {value(broadcast.notice.depth_km)} km
+              {broadcast.notice.status === "candidate" ? " · 候选未复核" : ""}
+            </small>
+            <button
+              onClick={() => {
+                broadcast.select(broadcast.notice!, broadcast.notice);
+                broadcast.setMode("tour");
+                broadcast.dismissNotice();
+              }}
+            >
+              在地图上展示
+            </button>
+          </div>
+          <button
+            className="notice-close"
+            aria-label="关闭速报提示"
+            onClick={broadcast.dismissNotice}
+          >
+            <X size={14} />
+          </button>
+        </div>
       )}
-      {modal === "event" && (
-        <EventForm onClose={() => setModal("")} onSaved={reload} />
-      )}{" "}
-      {modal === "station" && (
-        <StationForm onClose={() => setModal("")} onSaved={reload} />
-      )}{" "}
-      {modal === "detect" && (
-        <DetectionForm
-          stations={stations}
-          selected={selectedStations.slice(0, 32)}
-          onClose={() => setModal("")}
-          onSaved={() => {
-            reload();
-            setNotice("任务已提交，可在数据与模型页查看进度。");
-          }}
-        />
-      )}
-    </div>
+    </>
   );
 }

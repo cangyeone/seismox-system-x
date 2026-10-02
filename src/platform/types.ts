@@ -50,6 +50,7 @@ export interface Quake {
   picks?: Pick[];
   stations?: Station[];
   audit?: { id: number; reason: string; created_at: string }[];
+  alternate_reports?: Quake[];
 }
 export interface Overview {
   stations: number;

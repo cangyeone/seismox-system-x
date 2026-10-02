@@ -8,11 +8,16 @@ import {
   Plus,
   Play,
   Search,
+  Pin,
+  Map,
 } from "lucide-react";
 import type { Quake, Station, Overview } from "./types";
 import { value, time } from "./api";
 import { Badge, Empty } from "./ui";
 import WorldMap from "./Map";
+import type { BroadcastController } from "./broadcastState";
+import { lazy, Suspense } from "react";
+const BroadcastStage = lazy(() => import("./broadcast/Stage"));
 import { CatalogTable } from "./Catalog";
 export default function OverviewPage({
   overview,
@@ -21,7 +26,9 @@ export default function OverviewPage({
   navigate,
   onSelect,
   setQuery,
+  broadcast,
 }: {
+  broadcast: BroadcastController;
   overview: Overview | null;
   events: Quake[];
   stations: Station[];
@@ -66,7 +73,7 @@ export default function OverviewPage({
             <small>个</small>
           </b>
           <p>
-            USGS M2.5+ <span>及本地检测</span>
+            USGS / 中国地震台网 <span>及本地检测</span>
           </p>
         </div>
         <div>
@@ -99,28 +106,58 @@ export default function OverviewPage({
           </p>
         </div>
       </div>
-      <div className="overview-main">
+      <div
+        className={
+          "overview-main " +
+          (broadcast.mode === "fixed" ? "broadcast-expanded" : "")
+        }
+      >
         <section className="panel map-panel">
           <div className="panel-head">
             <h3>全球地震监测</h3>
-            <div className="map-legend">
-              <span className="teal">
-                ▲ <i>台站</i>
-              </span>
-              <span className="amber">
-                ◯ <i>地震事件</i>
-              </span>
+            <div className="broadcast-map-actions">
+              <button
+                aria-pressed={broadcast.mode === "map"}
+                onClick={() => broadcast.setMode("map")}
+              >
+                <Map size={13} />
+                <span className="map-mode-label">分布图</span>
+              </button>
+              <button
+                aria-pressed={broadcast.mode === "fixed"}
+                onClick={() => broadcast.setMode("fixed")}
+              >
+                <Pin size={13} />
+                固定显示
+              </button>
+              <button onClick={() => broadcast.setMode("tour")}>
+                <Play size={13} />
+                动画展示
+              </button>
             </div>
           </div>
-          <WorldMap
-            stations={stations}
-            events={events}
-            onEvent={onSelect}
-            onStation={(s) => {
-              navigate("stations");
-              setQuery(s.id);
-            }}
-          />
+          {broadcast.mode === "fixed" ? (
+            <Suspense
+              fallback={<div className="empty-state">正在准备固定展示…</div>}
+            >
+              <BroadcastStage
+                controller={broadcast}
+                stations={stations}
+                onDetail={onSelect}
+              />
+            </Suspense>
+          ) : (
+            <WorldMap
+              stations={stations}
+              events={events}
+              alertId={broadcast.notice?.id}
+              onEvent={onSelect}
+              onStation={(s) => {
+                navigate("stations");
+                setQuery(s.id);
+              }}
+            />
+          )}
         </section>
         <section className="panel recent-panel">
           <div className="panel-head">

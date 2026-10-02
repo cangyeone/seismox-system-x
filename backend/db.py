@@ -2,9 +2,16 @@
 
 import json
 import sqlite3
-from contextlib import contextmanager
+import threading
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from .config import settings
+
+# SQLite 3.51.0/3.51.1 has a Unix open/close mutex inversion, fixed in 3.51.2.
+# Some macOS Python distributions still bundle it. Only those runtimes serialize
+# short metadata transactions; other versions retain normal WAL concurrency.
+# https://www.sqlite.org/releaselog/3_51_2.html
+_legacy_sqlite_lock = threading.RLock()
 
 
 def now():
@@ -13,6 +20,18 @@ def now():
 
 @contextmanager
 def connect():
+    guard = (
+        _legacy_sqlite_lock
+        if (3, 51, 0) <= sqlite3.sqlite_version_info < (3, 51, 2)
+        else nullcontext()
+    )
+    with guard:
+        with _connection() as db:
+            yield db
+
+
+@contextmanager
+def _connection():
     db = sqlite3.connect(settings.data_dir / "seismicx.sqlite3", timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
@@ -70,6 +89,14 @@ def init_db():
           id TEXT PRIMARY KEY, station_id TEXT NOT NULL, phase TEXT NOT NULL,
           time TEXT NOT NULL, score REAL, run TEXT, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS realtime_pick_station ON realtime_picks(station_id,phase,time);
+        CREATE TABLE IF NOT EXISTS broadcast_seen (
+          event_id TEXT PRIMARY KEY, seen_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS broadcast_notices (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
+          received_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS broadcast_cache (
+          cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS broadcast_cache_time ON broadcast_cache(updated_at);
         """)
 
 

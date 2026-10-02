@@ -52,6 +52,7 @@ export default function AnalysisPage() {
         <select value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="all">全部来源</option>
           <option value="USGS">USGS</option>
+          <option value="CENC">中国地震台网</option>
           <option value="SeismicX">本系统检测</option>
           <option value="manual">人工目录</option>
         </select>
@@ -188,7 +189,12 @@ export default function AnalysisPage() {
           </div>
         </div>
         <div className="analysis-caveats">
-          {result?.mode === "llm" && <p>模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，2B 模型仍可能出现推理错误。</p>}
+          {result?.mode === "llm" && (
+            <p>
+              模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，2B
+              模型仍可能出现推理错误。
+            </p>
+          )}
           {stats?.caveats.map((c) => (
             <p key={c}>{c}</p>
           ))}

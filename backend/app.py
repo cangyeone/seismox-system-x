@@ -25,24 +25,38 @@ from .worker import enqueue
 
 
 async def periodic():
-    from .sources import sync_all
+    from .sources import sync_stations
 
     while True:
-        await asyncio.to_thread(sync_all)
-        await asyncio.sleep(max(30, settings.sync_seconds))
+        try:
+            result = await asyncio.to_thread(sync_stations)
+            state("source:stations", {"ok": True, **result})
+        except Exception as exc:
+            state(
+                "source:stations",
+                {"ok": False, "error": str(exc)[:200], "fetched_at": now()},
+            )
+        await asyncio.sleep(max(300, settings.sync_seconds))
 
 
 @asynccontextmanager
 async def lifespan(app):
     init_db()
-    task = asyncio.create_task(periodic()) if settings.auto_sync else None
+    from .broadcast import BroadcastService
+    from .broadcast_feeds import run_feeds
+
+    app.state.broadcast = BroadcastService()
+    app.state.broadcast.start()
+    tasks = (
+        [asyncio.create_task(periodic()), asyncio.create_task(run_feeds())]
+        if settings.auto_sync
+        else []
+    )
     yield
-    if task:
+    for task in tasks:
         task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+    await asyncio.gather(*tasks, return_exceptions=True)
+    await app.state.broadcast.stop()
 
 
 app = FastAPI(title="SeismicX 自动编目平台", version="2.0.0", lifespan=lifespan)
@@ -111,12 +125,34 @@ def overview():
         "latency_s": sorted(latency)[len(latency) // 2] if latency else None,
         "sources": {
             "catalog": state("source:catalog"),
+            "cenc": state("source:cenc"),
             "stations": state("source:stations"),
         },
         "collector": state("collector"),
         "worker": state("worker"),
         "time": now(),
     }
+
+
+@app.get("/api/broadcast/feed")
+def broadcast_feed(after: int | None = Query(None, ge=0)):
+    from .broadcast_feeds import feed
+
+    return feed(after)
+
+
+@app.get("/api/broadcast/events/{eid}/brief")
+@app.post("/api/broadcast/events/{eid}/brief")
+async def broadcast_brief(eid: str, request: Request):
+    event = require_event(eid)
+    return await request.app.state.broadcast.brief(event, request.method == "POST")
+
+
+@app.get("/api/broadcast/events/{eid}/waves")
+@app.post("/api/broadcast/events/{eid}/waves")
+async def broadcast_waves(eid: str, request: Request):
+    event = require_event(eid)
+    return request.app.state.broadcast.waves(event, request.method == "POST")
 
 
 @app.get("/api/stations")
@@ -591,6 +627,11 @@ if (ROOT / "dist/assets").is_dir():
 @app.get("/world.geojson")
 def world():
     return FileResponse(ROOT / "public/world.geojson")
+
+
+@app.get("/plates.geojson")
+def plates():
+    return FileResponse(ROOT / "public/plates.geojson")
 
 
 @app.get("/")
