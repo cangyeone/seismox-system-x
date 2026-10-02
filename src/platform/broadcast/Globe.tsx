@@ -33,6 +33,7 @@ export default function Globe(props: Props) {
     terrainError: false,
     imageryReady: false,
     imageryError: false,
+    refining: true,
   });
   const [loaded, setLoaded] = useState(false);
   const inset = !!props.inset;
@@ -175,7 +176,9 @@ export default function Globe(props: Props) {
           ? "正在加载开放底图"
           : state.terrainLevel < 0
             ? "正在加载真实高程"
-            : "真实三维地形 · 高程 ×2";
+            : state.refining
+              ? "正在细化地形与影像…"
+              : "真实三维地形 · 高程 ×2";
   return (
     <div
       className={
@@ -184,6 +187,9 @@ export default function Globe(props: Props) {
       data-renderer={failed ? "fallback" : loaded ? "cesium" : "loading"}
       data-terrain-level={state.terrainLevel}
       data-imagery-ready={state.imageryReady}
+      data-tiles-loaded={
+        !state.refining && state.imageryReady && state.terrainLevel >= 0
+      }
     >
       <div
         ref={host}

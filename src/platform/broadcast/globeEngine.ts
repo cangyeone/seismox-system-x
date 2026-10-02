@@ -28,6 +28,7 @@ export interface MapReadiness {
   terrainError: boolean;
   imageryReady: boolean;
   imageryError: boolean;
+  refining: boolean;
 }
 const amber = Color.fromCssColorString("#ffc879"),
   cyan = Color.fromCssColorString("#66e6d4");
@@ -41,6 +42,7 @@ export class GlobeEngine {
     terrainError: false,
     imageryReady: false,
     imageryError: false,
+    refining: true,
   };
   private markerKey = "";
   private imagery?: ImageryLayer;
@@ -383,9 +385,17 @@ export class GlobeEngine {
         );
       this.viewer.scene.requestRender();
     }
-    if (motion) this.viewer.scene.requestRender();
+    // External DEM fetches/mesh workers can complete between explicit frames.
+    // Continue refinement while loading, including paused and fixed views.
+    if (motion || !this.viewer.scene.globe.tilesLoaded)
+      this.viewer.scene.requestRender();
     this.viewer.resize();
     this.viewer.render();
+    const refining = !this.viewer.scene.globe.tilesLoaded;
+    if (this.state.refining !== refining) {
+      this.state.refining = refining;
+      this.report({ ...this.state });
+    }
     let visible = false;
     if (this.selected) {
       const position = this.groundPosition(
