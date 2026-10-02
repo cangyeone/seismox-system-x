@@ -1,12 +1,14 @@
-# SeismicX 自动编目平台
+# SeismicX 边缘推理平台
 
 Python 为核心的地震监测与自动编目系统：全球公共台站与地震目录展示、FDSN / SeedLink 波形接入、PNSN 震相拾取、REAL 关联、网格定位、人工复核、历史事件回放与小模型分析。
+
+支持本机 CPU 和 BM1684X 开发板 NPU 部署。开发板部署、在线接口、阿里云 HTTPS 中转和运维详见 [边缘部署指南](docs/edge-deployment.md)，实测详见 [边缘验收](docs/edge-validation.md)。
 
 这是可运行的本地/单机部署版本。全球台网的地图与波形接入已经实现；自动定位使用**区域模型**，必须按区域分组并验证速度模型。自动产物始终标为候选，不把外部 USGS 目录当作本系统检测结果。
 
 ## 快速启动
 
-需要 Python 3.12、Node.js 22、Git。推荐 macOS/Linux。
+需要 Python 3.10–3.12、Node.js 22、Git。推荐 macOS/Linux。
 
 ```bash
 python3.12 -m venv .venv
@@ -49,7 +51,7 @@ npm run build
 
 SeedLink v4 支持 miniSEED 2/3 数据负载；miniSEED 3 使用 EarthScope pymseed 解码，同时保留原包和算法可读的 miniSEED 2。每台独立持久化序号，断线退避，最大 4 MB 数据包，5 分钟分文件，限制磁盘容量。仅在波形写入后更新游标。v3 路径有有界内存队列与丢包计数，需通过 FDSN 补齐溢出/断线数据。公共服务的覆盖、延迟和可用性没有保证。
 
-`--auto-catalog` 用于 FDSN 分批模式；SeedLink 当前负责连续归档，编目通过工作台或 FDSN 分批任务触发。不要在大台网直接用默认分区作为生产科学参数，边界事件可能漏检，生产需重叠分片和区域化参数。
+`--auto-catalog` 用于 FDSN 分批模式；NPU 部署另运行 `python -m backend.edge.realtime`，自动消费 SeedLink 归档，按重叠区域持续关联定位。普通 CPU 部署可通过工作台或 FDSN 分批任务触发编目。不要在大台网直接用默认分区作为生产科学参数，边界事件可能漏检，生产需重叠分片和区域化参数。
 
 ## 小模型
 
@@ -92,7 +94,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-默认仅监听宿主机回环地址。对外部署时设置 `SEISMICX_API_TOKEN` 并使用带 TLS 的反向代理。工作台“数据与模型”页可填写会话访问令牌。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
+默认仅监听宿主机回环地址。对外部署时设置 `SEISMICX_API_TOKEN` 并使用带 TLS 的反向代理。启用 API token 后，工作台显示口令登录页，令牌仅保存在当前浏览器会话。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
 
 ## 验证
 

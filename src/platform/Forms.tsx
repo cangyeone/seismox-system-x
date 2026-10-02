@@ -173,6 +173,9 @@ export function StationForm({
               <option>EARTHSCOPE</option>
               <option>SCEDC</option>
               <option>GEOFON</option>
+              <option>BGR</option>
+              <option>INGV</option>
+              <option>INFP</option>
             </select>
           </Field>
           <Field label="纬度">

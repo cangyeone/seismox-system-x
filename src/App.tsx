@@ -1,5 +1,7 @@
 import StationsPage from "./platform/StationsPage";
 import OverviewPage from "./platform/OverviewPage";
+import EdgePage from "./platform/Edge";
+import Access from "./platform/Access";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -20,6 +22,7 @@ import {
   X,
   Signal,
   ChevronRight,
+  Cpu,
 } from "lucide-react";
 import type { Quake, Station, Overview, Job } from "./platform/types";
 import { api, post, patch, time, value, download } from "./platform/api";
@@ -34,6 +37,7 @@ import SettingsPage, { Jobs } from "./platform/Settings";
 const navigation = [
   { id: "overview", label: "监测总览", icon: Activity },
   { id: "stations", label: "台站管理", icon: Radio },
+  { id: "edge", label: "边缘推理", icon: Cpu },
   { id: "catalog", label: "地震目录", icon: Table2 },
   { id: "review", label: "人工复核", icon: CheckSquare },
   { id: "history", label: "历史监测", icon: History },
@@ -41,6 +45,7 @@ const navigation = [
   { id: "settings", label: "数据与模型", icon: Database },
 ];
 export default function App() {
+  const [locked, setLocked] = useState(false);
   const [liveStation, setLiveStation] = useState<Station | null>(null);
   const [page, setPage] = useState("overview"),
     [events, setEvents] = useState<Quake[]>([]),
@@ -81,6 +86,7 @@ export default function App() {
       setError("");
     } catch (e) {
       setError((e as Error).message);
+      if ((e as Error).message.includes("需要有效的 API")) setLocked(true);
     }
   }, [page, query, source, status, offset]);
   useEffect(() => {
@@ -144,12 +150,22 @@ export default function App() {
   const filteredStations = stations.filter((s) =>
     (s.id + s.name + s.provider).toLowerCase().includes(query.toLowerCase()),
   );
+  if (locked)
+    return (
+      <Access
+        onReady={() => {
+          setError("");
+          setLocked(false);
+          reload();
+        }}
+      />
+    );
   return (
     <div className="app-shell">
       <aside className={"sidebar " + (menu ? "open" : "")}>
         <div className="brand">
           SEISMIC <b>X</b>
-          <small>自动编目系统</small>
+          <small>边缘推理平台</small>
         </div>
         <button
           className="mobile-close icon-button"
@@ -245,6 +261,7 @@ export default function App() {
                   setQuery={setQuery}
                 />
               )}
+              {page === "edge" && <EdgePage />}
               {page === "stations" && (
                 <StationsPage
                   stations={stations}
@@ -382,7 +399,7 @@ export default function App() {
               }
             />
             {overview?.sources.catalog?.ok ? "USGS 已连接" : "等待连接"}
-            <span className="status-secondary"> / EarthScope FDSN</span>
+            <span className="status-secondary"> / {String(overview?.collector?.server || "公共 FDSN")}</span>
           </span>
           <span>
             <Signal size={15} /> 采集{" "}

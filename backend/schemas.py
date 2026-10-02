@@ -1,9 +1,16 @@
 from datetime import datetime, timezone
+import re
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def utc(value):
+    # Python 3.10 accepts only 3/6 fractional digits; phase editors may send .2s.
+    value = re.sub(
+        r"(\d{2}:\d{2}:\d{2})\.(\d{1,6})(?=Z|[+-]|$)",
+        lambda m: m[1] + "." + m[2].ljust(6, "0"),
+        value,
+    )
     dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if dt.tzinfo is None:
         raise ValueError("必须提供 UTC 或明确时区")
@@ -40,7 +47,9 @@ class StationInput(BaseModel):
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     elevation_m: float = Field(default=0, ge=-1000, le=10000)
     name: str = Field(default="", max_length=200)
-    provider: Literal["EARTHSCOPE", "GEOFON", "SCEDC"] = "EARTHSCOPE"
+    provider: Literal["EARTHSCOPE", "GEOFON", "SCEDC", "BGR", "INGV", "INFP"] = (
+        "EARTHSCOPE"
+    )
     enabled: bool = False
 
 
@@ -69,7 +78,8 @@ class WindowInput(BaseModel):
     @model_validator(mode="after")
     def valid_window(self):
         seconds = (
-            datetime.fromisoformat(self.end) - datetime.fromisoformat(self.start)
+            datetime.fromisoformat(self.end.replace("Z", "+00:00"))
+            - datetime.fromisoformat(self.start.replace("Z", "+00:00"))
         ).total_seconds()
         if not 0 < seconds <= 1800:
             raise ValueError("单批时间窗必须在 0–1800 秒内；长时间监测请分批")
@@ -79,6 +89,7 @@ class WindowInput(BaseModel):
 
 
 class AnalysisInput(BaseModel):
+    provider: Literal["local", "cloud"] = "local"
     question: str = Field(
         default="分析地震目录质量与活动性变化", min_length=2, max_length=1000
     )

@@ -5,13 +5,13 @@ The socket supplies backpressure; a packet is acknowledged only after disk IO.
 """
 
 import io
-import os
 import socket
 import struct
 import time
+import zlib
 from .config import settings
 from .db import state, rows
-from .sources import register_waveform
+from .edge.archive import ArchiveBatch
 
 MAX_PACKET_BYTES = 4 * 1024 * 1024
 
@@ -56,12 +56,30 @@ def packet(sock):
 
 def run(args):
     from obspy import read, Stream
-    from .collector import storage_guard, telemetry
+    from .collector import storage_guard
+    from .db import now
+
+    shard = getattr(args, "shard", 0)
+    shards = getattr(args, "shards", 1)
+
+    def selected():
+        return [
+            s
+            for s in rows("SELECT * FROM stations WHERE enabled=1 ORDER BY id")
+            if zlib.crc32((s["network"] + "_" + s["station"]).encode()) % shards
+            == shard
+        ]
+
+    def telemetry(**extra):
+        return state(
+            "collector" if shards == 1 else f"collector:shard:{shard}",
+            {"heartbeat": now(), "shard": shard, **extra},
+        )
 
     host, port = args.server.rsplit(":", 1)
     backoff, received, last_check = 2, 0, 0.0
     while True:
-        stations = rows("SELECT * FROM stations WHERE enabled=1 ORDER BY id")
+        stations = selected()
         if not stations:
             telemetry(mode="seedlink4", subscribed=0, received=received)
             time.sleep(5)
@@ -71,6 +89,7 @@ def run(args):
             mapping.setdefault(f"{station['network']}_{station['station']}", []).append(
                 station
             )
+        batch = ArchiveBatch(args.server)
         try:
             with socket.create_connection((host, int(port)), timeout=15) as sock:
                 sock.settimeout(30)
@@ -83,28 +102,49 @@ def run(args):
 
                     return seedlink3(args)
                 command(sock, "SLPROTO 4.0")
+                handshake = []
                 for sid, entries in mapping.items():
-                    command(sock, "STATION " + sid)
+                    handshake.append("STATION " + sid)
                     for station in entries:
                         pattern = (
-                            (station["location"] or "*")
+                            (
+                                station["location"]
+                                if settings.edge_enabled
+                                else station["location"] or "*"
+                            )
                             + "_"
                             + "_".join(station["channel"])
                         )
-                        command(sock, "SELECT " + pattern + ".*D")
+                        handshake.append("SELECT " + pattern + ".*D")
                     cursor = state("seedlink-cursor:" + args.server + ":" + sid)
-                    command(
-                        sock,
-                        "DATA" + (" " + str(cursor["sequence"] + 1) if cursor else ""),
+                    handshake.append(
+                        "DATA" + (" " + str(cursor["sequence"] + 1) if cursor else "")
                     )
+                # Pipeline the v4 handshake: hundreds of station subscriptions
+                # should not pay three intercontinental round trips per station.
+                sock.sendall(("\r\n".join(handshake) + "\r\n").encode("ascii"))
+                for request in handshake:
+                    response = line(sock)
+                    if response != "OK":
+                        raise ValueError(f"SeedLink {request.split()[0]}: {response}")
                 sock.sendall(b"END\r\n")
+                last_storage_check = 0.0
                 while True:
                     if time.monotonic() - last_check > 5:
-                        storage_guard()
+                        if time.monotonic() - last_storage_check > 60:
+                            if shards == 1:
+                                try:
+                                    storage_guard()
+                                    state("collector-storage", {"error": None})
+                                except Exception as exc:
+                                    state("collector-storage", {"error": str(exc)})
+                                    raise
+                            last_storage_check = time.monotonic()
+                        storage = state("collector-storage") or {}
+                        if storage.get("error"):
+                            raise RuntimeError(storage["error"])
                         last_check = time.monotonic()
-                        current = rows(
-                            "SELECT * FROM stations WHERE enabled=1 ORDER BY id"
-                        )
+                        current = selected()
                         if [(s["id"], s["channel"]) for s in current] != [
                             (s["id"], s["channel"]) for s in stations
                         ]:
@@ -137,53 +177,22 @@ def run(args):
                                     "starttime": UTCDateTime(ns=record.starttime),
                                 },
                             )
-                        if stream:
-                            raw_bucket = int(float(stream[0].stats.starttime) // 300)
-                            with (
-                                settings.data_dir
-                                / "waveforms"
-                                / f"{sid}-{raw_bucket}.raw.mseed3"
-                            ).open("ab") as raw:
-                                raw.write(payload)
-                                raw.flush()
-                                os.fsync(raw.fileno())
                     else:
                         raise ValueError(f"未请求的 SeedLink payload {fmt!r}")
-                    for trace in stream:
-                        matches = [
-                            s
-                            for s in mapping.get(sid, [])
-                            if not s["location"]
-                            or s["location"] == trace.stats.location
-                        ]
-                        if not matches:
-                            raise ValueError("SeedLink 返回未订阅的台站/位置码")
-                        bucket = int(float(trace.stats.starttime) // 300)
-                        path = (
-                            settings.data_dir
-                            / "waveforms"
-                            / f"{trace.id}-{bucket}.mseed"
-                        )
-                        buffer = io.BytesIO()
-                        single = Stream([trace])
-                        single.write(buffer, format="MSEED")
-                        with path.open("ab") as output:
-                            output.write(buffer.getvalue())
-                            output.flush()
-                            os.fsync(output.fileno())
-                        for station in matches:
-                            register_waveform(
-                                path, single, station["id"], "SeedLink4", True
-                            )
-                    # Crash between append and cursor save can replay a packet; ObsPy merge
-                    # removes identical overlaps when reading the append-only archive.
-                    state(
-                        "seedlink-cursor:" + args.server + ":" + sid,
-                        {"sequence": sequence},
+                    batch.add(
+                        sid,
+                        sequence,
+                        stream,
+                        mapping,
+                        payload if fmt == b"3D" else None,
                     )
+                    if batch.due():
+                        batch.flush()
                     received += 1
                     backoff = 2
         except Exception as exc:
+            # On reconnect only durable batches are acknowledged. Any uncommitted
+            # records are replayed from the last committed sequence by the server.
             telemetry(
                 mode="seedlink4",
                 server=args.server,

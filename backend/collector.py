@@ -11,7 +11,12 @@ from .sources import fetch_waveform, register_waveform
 
 
 def storage_guard():
-    cutoff = time.time() - settings.waveform_retention_days * 86400
+    retention = (
+        settings.waveform_retention_hours * 3600
+        if settings.edge_enabled
+        else settings.waveform_retention_days * 86400
+    )
+    cutoff = time.time() - retention
     root = settings.data_dir / "waveforms"
     root.mkdir(exist_ok=True)
     # Only expire collector cache; scientific run inputs remain immutable.
@@ -19,6 +24,7 @@ def storage_guard():
         if path.stat().st_mtime < cutoff:
             with connect() as db:
                 db.execute("DELETE FROM waveform_files WHERE path=?", (str(path),))
+                db.execute("DELETE FROM archive_offsets WHERE path=?", (str(path),))
             path.unlink(missing_ok=True)
     used = sum(p.stat().st_size for p in settings.data_dir.rglob("*.mseed*"))
     if used >= settings.waveform_disk_limit_gb * 1024**3:
@@ -204,6 +210,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["fdsn", "seedlink"], default="fdsn")
     parser.add_argument("--server", default=settings.seedlink_server)
+    parser.add_argument("--shards", type=int, default=settings.seedlink_shards)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--interval", type=int, default=60)
     parser.add_argument("--window", type=int, default=300)
@@ -213,7 +220,8 @@ def main():
     parser.add_argument("--vs", type=float, default=3.5)
     args = parser.parse_args()
     if (
-        not 1 <= args.workers <= 32
+        not 1 <= args.shards <= 8
+        or not 1 <= args.workers <= 32
         or not 1 <= args.window <= 1800
         or args.interval < 5
         or args.delay < 0
@@ -222,7 +230,49 @@ def main():
     init_db()
     from .seedlink4 import run as seedlink
 
-    (seedlink if args.mode == "seedlink" else poll)(args)
+    if args.mode == "seedlink" and args.shards > 1:
+        import multiprocessing
+        from argparse import Namespace
+
+        workers = []
+        try:
+            for shard in range(args.shards):
+                config = Namespace(**vars(args), shard=shard)
+                process = multiprocessing.Process(target=seedlink, args=(config,))
+                process.start()
+                workers.append(process)
+            checked = 0.0
+            while all(p.is_alive() for p in workers):
+                if time.monotonic() - checked > 60:
+                    try:
+                        storage_guard()
+                        state("collector-storage", {"error": None})
+                    except Exception as exc:
+                        state("collector-storage", {"error": str(exc)})
+                    checked = time.monotonic()
+                statuses = [
+                    state(f"collector:shard:{i}") or {} for i in range(args.shards)
+                ]
+                errors = [s.get("error") for s in statuses if s.get("error")]
+                telemetry(
+                    mode="seedlink4",
+                    server=args.server,
+                    shards=args.shards,
+                    subscribed=len(rows("SELECT id FROM stations WHERE enabled=1")),
+                    received=sum(s.get("received", 0) for s in statuses),
+                    dropped=sum(s.get("dropped", 0) for s in statuses),
+                    errors=errors,
+                    shard_status=statuses,
+                )
+                time.sleep(5)
+            raise RuntimeError("SeedLink 子进程退出，重启采集服务以恢复全部分片")
+        finally:
+            for process in workers:
+                process.terminate()
+            for process in workers:
+                process.join(timeout=5)
+    else:
+        (seedlink if args.mode == "seedlink" else poll)(args)
 
 
 if __name__ == "__main__":

@@ -95,6 +95,9 @@ def overview():
         s["latency_s"] for s in stations if s["latency_s"] is not None and s["enabled"]
     ]
     return {
+        "platform_name": settings.platform_name,
+        "edge": state("edge"),
+        "npu": state("npu"),
         "stations": len(stations),
         "enabled": sum(s["enabled"] for s in stations),
         "online": sum(s["status"] == "online" for s in stations),
@@ -514,10 +517,40 @@ def configuration():
             "context_tokens": min(settings.llm_context_tokens, 7900),
             "output_tokens": min(settings.llm_output_tokens, 1400),
         },
+        "cloud_llm": {
+            "configured": bool(
+                settings.cloud_llm_base_url and settings.cloud_llm_model
+            ),
+            "base_url": settings.cloud_llm_base_url,
+            "model": settings.cloud_llm_model,
+        },
         "seedlink": settings.seedlink_server,
         "queue_capacity": settings.queue_capacity,
         "retention_days": settings.waveform_retention_days,
         "disk_limit_gb": settings.waveform_disk_limit_gb,
+    }
+
+
+@app.get("/api/edge/status")
+def edge_status():
+    import shutil
+
+    disk = shutil.disk_usage(settings.data_dir)
+    return {
+        "platform_name": settings.platform_name,
+        "enabled": settings.edge_enabled,
+        "backend": settings.inference_backend,
+        "edge": state("edge"),
+        "npu": state("npu"),
+        "llm": state("llm"),
+        "benchmark": state("edge-benchmark"),
+        "max_stations": settings.edge_max_stations,
+        "interval_seconds": settings.edge_interval_seconds,
+        "window_seconds": settings.edge_window_seconds,
+        "disk_free_gb": round(disk.free / 1024**3, 2),
+        "recent_picks": rows(
+            "SELECT * FROM realtime_picks ORDER BY time DESC LIMIT 50"
+        ),
     }
 
 

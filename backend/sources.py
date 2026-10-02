@@ -16,6 +16,9 @@ PROVIDERS = {
     "EARTHSCOPE": "https://service.earthscope.org",
     "GEOFON": "https://geofon.gfz.de",
     "SCEDC": "https://service.scedc.caltech.edu",
+    "BGR": "https://eida.bgr.de",
+    "INGV": "https://webservices.ingv.it",
+    "INFP": "https://eida-sc3.infp.ro",
 }
 
 

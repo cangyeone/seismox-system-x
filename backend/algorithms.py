@@ -26,6 +26,8 @@ def engine_status():
         "location": "SeismicX grid baseline",
         "domain": "区域地震 ≤2000 km；均匀速度基线需区域标定",
         "model_sha256": MODEL_SHA256,
+        "inference_backend": settings.inference_backend,
+        "npu_model_installed": settings.npu_model.is_file(),
     }
 
 
@@ -39,6 +41,13 @@ def run_skill(args, work):
         model = settings.skill_dir / "assets/models/pnsn.v3.jit"
         if hashlib.sha256(model.read_bytes()).hexdigest() != MODEL_SHA256:
             raise RuntimeError("PNSN 模型校验失败")
+        if settings.inference_backend == "bm1684x":
+            from .edge.picker import run_pick
+
+            with (work / "commands.jsonl").open("a") as handle:
+                handle.write(json.dumps(["BM1684X", *map(str, args)]) + "\n")
+            run_pick(args)
+            return
     command = [sys.executable, str(script), *map(str, args)]
     with (work / "commands.jsonl").open("a") as handle:
         handle.write(json.dumps(command) + "\n")
@@ -127,6 +136,13 @@ def detect(job_id, data, progress):
                 "skill_revision": SKILL_REVISION,
                 "model_sha256": MODEL_SHA256,
                 "input_units": "counts",
+                "inference_backend": settings.inference_backend,
+                "npu_model_sha256": hashlib.sha256(
+                    settings.npu_model.read_bytes()
+                ).hexdigest()
+                if settings.inference_backend == "bm1684x"
+                and settings.npu_model.is_file()
+                else None,
                 "sample_rate": 100,
                 "components": ["E", "N", "Z"],
                 "filter": "none",
@@ -135,56 +151,84 @@ def detect(job_id, data, progress):
             indent=2,
         )
     )
-    progress("下载真实三分量波形")
-    failures, successful = [], []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {
-            pool.submit(
-                fetch_waveform, station, data["start"], data["end"], wave_dir
-            ): station
-            for station in stations
-        }
-        for future in as_completed(futures):
-            station = futures[future]
-            try:
-                future.result()
-                successful.append(station["id"])
-            except Exception as exc:
-                failures.append({"station": station["id"], "error": str(exc)[:400]})
-    (work / "download-errors.json").write_text(json.dumps(failures, indent=2))
-    if not successful:
-        raise ValueError(
-            "全部台站下载失败：" + json.dumps(failures, ensure_ascii=False)
+    if data.get("_precomputed_picks"):
+        import shutil
+
+        selected = set(data["station_ids"])
+        picks = [
+            p
+            for p in read_csv(data["_precomputed_picks"])
+            if f"{p['network']}.{p['station']}.{p['location']}" in selected
+        ]
+        for pick in picks:
+            origin = Path(pick["waveform_path"])
+            target = wave_dir / origin.name
+            if not target.exists():
+                shutil.copy2(origin, target)
+                from obspy import read
+                from .sources import register_waveform
+
+                register_waveform(
+                    target,
+                    read(str(target)),
+                    f"{pick['network']}.{pick['station']}.{pick['location']}",
+                    "edge-event",
+                )
+            pick["waveform_path"] = str(target)
+        write_csv(work / "picks.csv", picks)
+        failures = []
+        successful = list(selected)
+    else:
+        progress("下载真实三分量波形")
+        failures, successful = [], []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = {
+                pool.submit(
+                    fetch_waveform, station, data["start"], data["end"], wave_dir
+                ): station
+                for station in stations
+            }
+            for future in as_completed(futures):
+                station = futures[future]
+                try:
+                    future.result()
+                    successful.append(station["id"])
+                except Exception as exc:
+                    failures.append({"station": station["id"], "error": str(exc)[:400]})
+        (work / "download-errors.json").write_text(json.dumps(failures, indent=2))
+        if not successful:
+            raise ValueError(
+                "全部台站下载失败：" + json.dumps(failures, ensure_ascii=False)
+            )
+        run_skill(
+            [
+                "scan",
+                "-w",
+                wave_dir,
+                "-o",
+                work / "scan.csv",
+                "--errors",
+                work / "scan-errors.csv",
+            ],
+            work,
         )
-    run_skill(
-        [
-            "scan",
-            "-w",
-            wave_dir,
-            "-o",
-            work / "scan.csv",
-            "--errors",
-            work / "scan-errors.csv",
-        ],
-        work,
-    )
-    progress("PNSN v3 震相检测 · 未滤波三分量")
-    run_skill(
-        [
-            "pick",
-            "-w",
-            wave_dir,
-            "-o",
-            work / "picks.csv",
-            "--picker",
-            "torchscript-pnsn",
-            "--model",
-            "pnsn-v3",
-            "--phases",
-            "Pg,Sg,Pn,Sn",
-        ],
-        work,
-    )
+        progress("PNSN v3 震相检测 · 未滤波三分量")
+        run_skill(
+            [
+                "pick",
+                "-w",
+                wave_dir,
+                "-o",
+                work / "picks.csv",
+                "--picker",
+                "torchscript-pnsn",
+                "--model",
+                "pnsn-v3",
+                "--phases",
+                "Pg,Sg,Pn,Sn",
+            ],
+            work,
+        )
     picks = read_csv(work / "picks.csv")
     if not picks:
         return {

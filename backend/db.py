@@ -64,6 +64,12 @@ def init_db():
           path TEXT PRIMARY KEY, station_id TEXT NOT NULL, start TEXT NOT NULL,
           end TEXT NOT NULL, source TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS waveform_station ON waveform_files(station_id, start, end);
+        CREATE TABLE IF NOT EXISTS archive_offsets (
+          path TEXT PRIMARY KEY, size INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS realtime_picks (
+          id TEXT PRIMARY KEY, station_id TEXT NOT NULL, phase TEXT NOT NULL,
+          time TEXT NOT NULL, score REAL, run TEXT, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS realtime_pick_station ON realtime_picks(station_id,phase,time);
         """)
 
 

@@ -10,6 +10,7 @@ export default function AnalysisPage() {
       "分析当前目录的质量、震级分布与地震活动性变化。",
     ),
     [llm, setLlm] = useState(false),
+    [provider, setProvider] = useState("local"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const run = async (useModel: boolean) => {
@@ -22,6 +23,7 @@ export default function AnalysisPage() {
           source,
           question,
           use_llm: useModel,
+          provider,
         }),
       );
     } catch (e) {
@@ -148,13 +150,21 @@ export default function AnalysisPage() {
               maxLength={1000}
             />
             <div className="assistant-options">
+              <select
+                aria-label="分析模型来源"
+                value={provider}
+                onChange={(e) => setProvider(e.target.value)}
+              >
+                <option value="local">本地小模型 / 开发板 2B</option>
+                <option value="cloud">在线大模型</option>
+              </select>
               <label>
                 <input
                   type="checkbox"
                   checked={llm}
                   onChange={(e) => setLlm(e.target.checked)}
                 />
-                启用已配置的小模型
+                启用模型分析
               </label>
               <button
                 className="primary"
@@ -178,6 +188,7 @@ export default function AnalysisPage() {
           </div>
         </div>
         <div className="analysis-caveats">
+          {result?.mode === "llm" && <p>模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，2B 模型仍可能出现推理错误。</p>}
           {stats?.caveats.map((c) => (
             <p key={c}>{c}</p>
           ))}

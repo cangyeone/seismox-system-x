@@ -120,7 +120,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
             <dt>实时参考目录</dt>
             <dd>USGS · M2.5+ · 24 h</dd>
             <dt>区域波形</dt>
-            <dd>SCEDC / EarthScope / GEOFON</dd>
+            <dd>SCEDC / EarthScope / GEOFON / EIDA</dd>
             <dt>SeedLink</dt>
             <dd className="mono">{config?.seedlink}</dd>
             <dt>波形缓存</dt>

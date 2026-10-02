@@ -1864,3 +1864,17 @@ summary {
   line-height: 1.8;
   border-bottom: 1px solid #574b38;
 }
+
+.access-screen { min-height:100vh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at 50% 25%,#1b3341 0, #0b111a 60%); }
+.access-panel { width:min(100%,470px); padding:40px; }
+.access-panel h1 { margin:24px 0 12px; font-size:26px; }
+.access-panel form { margin:30px 0 24px; }
+.access-panel label { display:block; color:var(--muted); }
+.access-panel input { width:100%; margin:12px 0 20px; }
+.access-panel button { width:100%; justify-content:center; }
+.metrics span > svg { vertical-align:middle; margin-right:6px; }
+
+@media (max-width: 640px) {
+  .sidebar { visibility:hidden; overflow:hidden; }
+  .sidebar.open { visibility:visible; }
+}

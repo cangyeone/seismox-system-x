@@ -294,3 +294,62 @@ def test_relocation_refreshes_quality_and_provenance(client, monkeypatch):
     assert (
         "深度位于搜索边界" in provenance["qc"] and "old quality" not in provenance["qc"]
     )
+
+
+def test_edge_api_auth_and_cloud_secrets_are_never_exposed(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "test-secret")
+    monkeypatch.setattr(settings, "cloud_llm_api_key", "cloud-private-key")
+    monkeypatch.setattr(settings, "cloud_llm_base_url", "https://example.invalid/v1")
+    monkeypatch.setattr(settings, "cloud_llm_model", "large-model")
+    assert client.get("/api/edge/status").status_code == 401
+    headers = {"Authorization": "Bearer test-secret"}
+    edge = client.get("/api/edge/status", headers=headers)
+    assert edge.status_code == 200 and edge.json()["recent_picks"] == []
+    response = client.get("/api/settings", headers=headers)
+    assert "cloud-private-key" not in response.text
+    assert "test-secret" not in response.text
+    assert "large-model" in response.text
+
+
+def test_cloud_model_routing_and_small_model_budget(client, monkeypatch):
+    from backend import analysis
+
+    monkeypatch.setattr(settings, "edge_enabled", True)
+    monkeypatch.setattr(settings, "cloud_llm_base_url", "https://example.invalid/v1")
+    monkeypatch.setattr(settings, "cloud_llm_model", "cloud-model")
+    monkeypatch.setattr(settings, "cloud_llm_api_key", "test-only-key")
+    requests = []
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "test answer"}}]}
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, **kwargs):
+            requests.append((url, kwargs))
+            return Response()
+
+    monkeypatch.setattr(analysis.httpx, "Client", Client)
+    response = client.post("/api/analysis", json={"use_llm": True, "provider": "cloud"})
+    assert response.status_code == 200
+    assert requests[0][0] == "https://example.invalid/v1/chat/completions"
+    assert requests[0][1]["json"]["model"] == "cloud-model"
+    assert requests[0][1]["headers"]["Authorization"] == "Bearer test-only-key"
+    assert response.json()["total_budget"] < 8000
+    messages, bound, output = analysis.build_messages(
+        analysis.summarize(7, "all"), "检查目录质量", "local"
+    )
+    assert output <= 1024 and bound + output < 8000
+    assert "high_rms_event_count_above_1s" not in messages[1]["content"]
