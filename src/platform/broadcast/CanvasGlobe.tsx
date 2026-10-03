@@ -239,6 +239,22 @@ export default memo(function Globe({
       ctx.setLineDash([3, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
+      // Physical globe shading stays separate from the illustrative epicenter pulse.
+      const shadow = ctx.createRadialGradient(
+        cx - radius * 0.35,
+        cy - radius * 0.35,
+        radius * 0.1,
+        cx,
+        cy,
+        radius * 1.02,
+      );
+      shadow.addColorStop(0, "rgba(0,0,0,0)");
+      shadow.addColorStop(0.55, "rgba(0,5,15,.05)");
+      shadow.addColorStop(1, "rgba(0,4,14,.75)");
+      ctx.beginPath();
+      path({ type: "Sphere" });
+      ctx.fillStyle = shadow;
+      if (!flat) ctx.fill();
       const visible = (lon: number, lat: number) =>
         flat || geoDistance([center[0], center[1]], [lon, lat]) < Math.PI / 2;
       for (const station of sites) {
@@ -261,30 +277,16 @@ export default memo(function Globe({
         ctx.arc(
           p[0],
           p[1],
-          Math.max(1.5, (q.magnitude || 2) * 0.65),
+          Math.max(3, Math.min(5.5, (q.magnitude || 2) * 0.8)),
           0,
           Math.PI * 2,
         );
-        ctx.strokeStyle = "rgba(255,186,103,.55)";
-        ctx.lineWidth = 0.8;
+        ctx.fillStyle = "rgba(255,190,111,.92)";
+        ctx.fill();
+        ctx.strokeStyle = "#211814";
+        ctx.lineWidth = 0.7;
         ctx.stroke();
       }
-      // Physical globe shading stays separate from the illustrative epicenter pulse.
-      const shadow = ctx.createRadialGradient(
-        cx - radius * 0.35,
-        cy - radius * 0.35,
-        radius * 0.1,
-        cx,
-        cy,
-        radius * 1.02,
-      );
-      shadow.addColorStop(0, "rgba(0,0,0,0)");
-      shadow.addColorStop(0.55, "rgba(0,5,15,.05)");
-      shadow.addColorStop(1, "rgba(0,4,14,.75)");
-      ctx.beginPath();
-      path({ type: "Sphere" });
-      ctx.fillStyle = shadow;
-      if (!flat) ctx.fill();
       if (quake && visible(quake.longitude, quake.latitude)) {
         const p = projection([quake.longitude, quake.latitude]);
         if (p) {
@@ -326,6 +328,8 @@ export default memo(function Globe({
         ref={ref}
         className="broadcast-globe"
         data-ready={!!data}
+        data-event-count={events.filter((e) => e.id !== event?.id).length}
+        data-station-count={stations.length}
         role="img"
         aria-label={`全球台站、板块边界与地震分布${event ? `，当前震中 ${event.place}` : ""}`}
       />

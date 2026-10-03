@@ -27,6 +27,7 @@ import type {
 } from "../broadcastState";
 import Globe from "./Globe";
 import FloatingCard from "./FloatingCard";
+import EventListCard from "./EventListCard";
 import MapCachePanel from "./MapCachePanel";
 import { CARD_LAYOUT_KEY } from "./cardLayout";
 import "./broadcast.css";
@@ -105,10 +106,11 @@ function useEventMedia(
       cycles = 0;
     const load = async (prepare: boolean) => {
       const results = await Promise.allSettled([
-        briefDone
+        !wantAI
           ? Promise.resolve(null)
           : api<Brief>(base + "/brief", {
-              method: prepare || cycles % 10 === 0 ? "POST" : "GET",
+              method:
+                prepare || (!briefDone && cycles % 2 === 0) ? "POST" : "GET",
               signal: controller.signal,
             }),
         wavesDone
@@ -138,10 +140,11 @@ function useEventMedia(
           errors: ["波形服务连接中断，正在重试"],
         });
       cycles++;
-      if (!briefDone || !wavesDone)
+      if (wantAI || !wavesDone)
         timer = setTimeout(
           () => void load(false),
-          b.status === "fulfilled" && b.value?.status === "unavailable"
+          (briefDone && wavesDone) ||
+            (b.status === "fulfilled" && b.value?.status === "unavailable")
             ? 30000
             : 5000,
         );
@@ -349,6 +352,7 @@ export default function BroadcastStage({
   useEffect(() => setCompactPanel(null), [b.event?.id]);
   const panels = [
     ["waves", "波形", b.settings.showWaves],
+    ["events", "地震列表", b.settings.showEvents],
     ["ai", "AI 解读", b.settings.showAI],
     ["context", "区域地质", b.settings.showGeology],
     ["science", "地震科普", b.settings.showScience],
@@ -373,6 +377,12 @@ export default function BroadcastStage({
       : undefined;
   const { brief, waves } = useEventMedia(b.event, next, b.settings);
   const context = brief?.context;
+  const modelLabel =
+    brief?.provider === "cloud"
+      ? "在线大模型"
+      : brief?.provider === "local"
+        ? "本地小模型"
+        : "AI 模型";
   const tour = b.mode === "tour",
     event = b.event;
   const moving = tour && !b.paused && b.settings.motion;
@@ -523,7 +533,7 @@ export default function BroadcastStage({
               <strong>{value(event.magnitude)}</strong>
             </div>
             <h2>{event.place}</h2>
-            <dl>
+            <dl className="broadcast-event-facts" aria-label="当前地震参数">
               <div>
                 <dt>发震时间</dt>
                 <dd>
@@ -581,7 +591,7 @@ export default function BroadcastStage({
                 <div className="broadcast-card-title">
                   <BrainCircuit size={21} />
                   <h3>AI 事件解读</h3>
-                  <span className="broadcast-chip">本地模型</span>
+                  <span className="broadcast-chip">{modelLabel}</span>
                 </div>
                 <p className="broadcast-analysis-text">
                   {brief?.analysis ||
@@ -589,7 +599,7 @@ export default function BroadcastStage({
                       ? brief.error
                       : brief?.status === "network_error"
                         ? brief.error
-                        : "本地模型正在结合目录与公开区域资料生成解读。已确认的震情参数显示在左侧。")}
+                        : `${modelLabel}正在结合目录与公开区域资料生成解读。已确认的震情参数显示在左侧。`)}
                 </p>
                 {brief?.status !== "ready" && (
                   <div className="broadcast-model-progress">
@@ -597,15 +607,19 @@ export default function BroadcastStage({
                       className={brief?.status === "unavailable" ? "off" : ""}
                     />
                     {brief?.status === "building"
-                      ? "区域资料已就绪 · 等待 NPU 空闲时生成"
+                      ? brief.provider === "cloud"
+                        ? "区域资料已就绪 · 正在请求在线模型"
+                        : "区域资料已就绪 · 等待 NPU 空闲时生成"
                       : brief?.status === "unavailable"
                         ? "资料与目录仍可查看"
-                        : "解读按事件缓存 · 震相检测与模型共享 NPU"}
+                        : brief?.provider === "local"
+                          ? "解读按事件缓存 · 震相检测与模型共享 NPU"
+                          : "解读按事件与模型缓存"}
                   </div>
                 )}
                 <footer>
                   <span>
-                    {brief?.model || "本地 Qwen"}
+                    {brief?.model || modelLabel}
                     {brief?.total_budget
                       ? ` · 预算 ${brief.total_budget} tokens`
                       : " · 基于目录与公开资料"}
@@ -681,8 +695,8 @@ export default function BroadcastStage({
               </div>
               <small className="science-provenance">
                 {brief?.science
-                  ? "本地模型 · 依据公开科普资料"
-                  : "公开科普资料 · 本地解读生成中"}
+                  ? `${modelLabel} · 依据公开科普资料`
+                  : `公开科普资料 · ${brief?.status === "unavailable" ? "模型暂不可用" : modelLabel + "解读生成中"}`}
               </small>
               {!!context?.sources.length && (
                 <SourceLinks
@@ -691,6 +705,17 @@ export default function BroadcastStage({
                   )}
                 />
               )}
+            </FloatingCard>
+          )}
+          {b.settings.showEvents && (
+            <FloatingCard
+              id="events"
+              label="地震列表"
+              className="broadcast-list-card"
+              locked={b.settings.layoutLocked}
+              reset={layoutReset}
+            >
+              <EventListCard controller={b} />
             </FloatingCard>
           )}
           {b.settings.showWaves && (
@@ -1039,7 +1064,9 @@ export default function BroadcastStage({
           </label>
           {(
             [
-              ["showAI", "本地 AI 解读"],
+              ["showAI", "AI 事件解读"],
+              ["showEvents", "地震列表卡片"],
+              ["showStations", "地图显示台站位置"],
               ["showGeology", "区域地质卡片"],
               ["showScience", "地震科普卡片"],
               ["showWaves", "真实事件波形"],

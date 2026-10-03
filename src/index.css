@@ -2000,6 +2000,7 @@ summary {
   font-size: 12px;
 }
 .admin-fields input,
+.admin-fields select,
 .admin-credentials input {
   width: 100%;
   min-width: 0;
@@ -2060,6 +2061,7 @@ summary {
     padding-right: 16px;
   }
   .admin-fields input,
+.admin-fields select,
   .admin-credentials input,
   .access-panel input {
     font-size: 16px;

@@ -29,6 +29,7 @@ interface Config {
             minLength?: number;
             maxLength?: number;
             type: string;
+            enum?: string[];
           }
         >;
       }
@@ -105,6 +106,7 @@ const labels: Record<string, string> = {
   edge_max_input_lag_seconds: "允许输入数据延迟 / s",
   edge_max_stations: "每轮最大处理台站数",
   edge_input_delay_seconds: "波形缓冲等待 / s",
+  broadcast_llm_provider: "演播 AI 来源（解读 / 科普）",
   llm_base_url: "本地模型接口 / v1",
   llm_model: "本地模型名称",
   llm_context_tokens: "模型总上下文预算 / tokens",
@@ -320,40 +322,76 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                         className={typeof val === "string" ? "wide-field" : ""}
                       >
                         {labels[key] || key}
-                        <input
-                          type={
-                            spec.type === "number" || spec.type === "integer"
-                              ? "number"
-                              : "text"
-                          }
-                          value={val}
-                          min={spec.minimum}
-                          max={spec.maximum}
-                          minLength={spec.minLength}
-                          maxLength={spec.maxLength}
-                          step={spec.type === "integer" ? "1" : "any"}
-                          required={!key.startsWith("cloud_")}
-                          onChange={(e) => {
-                            setDirty(true);
-                            setNotice("");
-                            setDraft({
-                              ...draft,
-                              config: {
-                                ...draft.config,
-                                [group]: {
-                                  ...draft.config[group],
-                                  [key]:
-                                    spec.type === "number" ||
-                                    spec.type === "integer"
-                                      ? e.target.value === ""
-                                        ? ""
-                                        : Number(e.target.value)
-                                      : e.target.value,
+                        {spec.enum ? (
+                          <select
+                            aria-label={labels[key] || key}
+                            value={val}
+                            onChange={(e) => {
+                              setDirty(true);
+                              setNotice("");
+                              setDraft({
+                                ...draft,
+                                config: {
+                                  ...draft.config,
+                                  [group]: {
+                                    ...draft.config[group],
+                                    [key]: e.target.value,
+                                  },
                                 },
-                              },
-                            });
-                          }}
-                        />
+                              });
+                            }}
+                          >
+                            {spec.enum.map((v) => (
+                              <option key={v} value={v}>
+                                {v === "local"
+                                  ? "本地小模型（默认）"
+                                  : v === "cloud"
+                                    ? "在线大模型"
+                                    : v}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type={
+                              spec.type === "number" || spec.type === "integer"
+                                ? "number"
+                                : "text"
+                            }
+                            value={val}
+                            min={spec.minimum}
+                            max={spec.maximum}
+                            minLength={spec.minLength}
+                            maxLength={spec.maxLength}
+                            step={spec.type === "integer" ? "1" : "any"}
+                            required={!key.startsWith("cloud_")}
+                            onChange={(e) => {
+                              setDirty(true);
+                              setNotice("");
+                              setDraft({
+                                ...draft,
+                                config: {
+                                  ...draft.config,
+                                  [group]: {
+                                    ...draft.config[group],
+                                    [key]:
+                                      spec.type === "number" ||
+                                      spec.type === "integer"
+                                        ? e.target.value === ""
+                                          ? ""
+                                          : Number(e.target.value)
+                                        : e.target.value,
+                                  },
+                                },
+                              });
+                            }}
+                          />
+                        )}
+                        {key === "broadcast_llm_provider" && (
+                          <small>
+                            统一用于演播解读、科普和区域摘要。在线模式使用下方接口与模型，密钥由部署环境管理。访客不能更改模型来源。
+                          </small>
+                        )}
                         {spec.minimum != null && (
                           <small>
                             {spec.minimum} – {spec.maximum}

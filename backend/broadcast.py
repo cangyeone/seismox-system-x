@@ -11,6 +11,7 @@ from .db import rows, one, connect, now
 from .broadcast_feeds import distance
 from .broadcast_context import research, messages_for, decode_brief
 from .analysis import complete
+from .runtime_settings import refresh
 
 
 def fingerprint(event):
@@ -31,6 +32,30 @@ def fingerprint(event):
         )
     }
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:24]
+
+
+def model_profile():
+    refresh()
+    provider = settings.broadcast_llm_provider
+    return {
+        "provider": provider,
+        "model": settings.cloud_llm_model
+        if provider == "cloud"
+        else settings.llm_model,
+        "endpoint": settings.cloud_llm_base_url
+        if provider == "cloud"
+        else settings.llm_base_url,
+        "context": settings.llm_context_tokens,
+        "output": settings.llm_output_tokens,
+    }
+
+
+def brief_key(event, profile):
+    # Never expose endpoint configuration; different providers/models cannot share prose.
+    stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
+        :16
+    ]
+    return "brief-v3:" + stamp + ":" + fingerprint(event)
 
 
 def cached(key):
@@ -132,7 +157,9 @@ class BroadcastService:
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
     async def brief(self, event, prepare=False):
-        if settings.broadcast_relay_url:
+        profile = model_profile()
+        provider = profile["provider"]
+        if provider == "local" and settings.broadcast_relay_url:
             # Local workstation reuses the box's grounded brief and shared NPU lock.
             try:
                 async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
@@ -149,33 +176,33 @@ class BroadcastService:
                 return {
                     "status": "unavailable",
                     "error": "开发板本地模型服务暂不可达；保留目录事实",
-                    "provider": "local",
+                    "provider": provider,
                 }
-        key = "brief-v2:" + fingerprint(event)
+        key = brief_key(event, profile)
         result = cached(key)
         if key in self.ai_pending:
-            return result or {"status": "queued", "provider": "local"}
+            return result or {"status": "queued", "provider": provider}
         retry = not result or (
             result.get("status") == "unavailable"
             and result.get("retry_at", 0) < time.time()
         )
         if prepare and retry:
             try:
-                self.ai_queue.put_nowait((key, dict(event)))
+                self.ai_queue.put_nowait((key, dict(event), profile))
                 self.ai_pending.add(key)
-                return result or {"status": "queued", "provider": "local"}
+                return result or {"status": "queued", "provider": provider}
             except asyncio.QueueFull:
                 return {
                     "status": "deferred",
                     "error": "解读队列已满，稍后重试",
-                    "provider": "local",
+                    "provider": provider,
                 }
         # A process restart may leave a building status in the persistent cache.
         if prepare and result and result.get("status") == "building":
             with connect() as db:
                 db.execute("DELETE FROM broadcast_cache WHERE cache_key=?", (key,))
             return await self.brief(event, True)
-        return result or {"status": "idle", "provider": "local"}
+        return result or {"status": "idle", "provider": provider}
 
     def waves(self, event, prepare=False):
         key = "wave:" + fingerprint(event)
@@ -199,31 +226,34 @@ class BroadcastService:
 
     async def ai_worker(self):
         while True:
-            key, event = await self.ai_queue.get()
+            key, event, profile = await self.ai_queue.get()
+            provider = profile["provider"]
             context = None
             try:
+                if model_profile() != profile:
+                    continue
                 context = await research(event)
                 save(
-                    key, {"status": "building", "context": context, "provider": "local"}
+                    key,
+                    {"status": "building", "context": context, "provider": provider},
                 )
-                from .runtime_settings import refresh
-
-                refresh()
                 delay = max(
                     0,
                     max(30, settings.broadcast_ai_interval_seconds)
                     - (time.monotonic() - self.last_ai),
                 )
                 await asyncio.sleep(delay)
+                if model_profile() != profile:
+                    continue
                 messages, bound, output = messages_for(event, context)
                 self.last_ai = time.monotonic()
-                payload, model = await complete(messages, output, "local")
+                payload, model = await complete(messages, output, provider)
                 prose = decode_brief(payload["choices"][0]["message"]["content"])
                 save(
                     key,
                     {
                         "status": "ready",
-                        "provider": "local",
+                        "provider": provider,
                         "model": model,
                         **prose,
                         "context": context,
@@ -242,9 +272,13 @@ class BroadcastService:
                     key,
                     {
                         "status": "unavailable",
-                        "provider": "local",
+                        "provider": provider,
                         "context": context,
-                        "error": "本地模型暂未生成有效解读",
+                        "error": (
+                            "在线模型暂未生成有效解读"
+                            if provider == "cloud"
+                            else "本地模型暂未生成有效解读"
+                        ),
                         "retry_at": time.time() + 300,
                         "generated_at": now(),
                     },

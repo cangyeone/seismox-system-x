@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import type { Quake, Station } from "../types";
 import type { TourSettings } from "../broadcastState";
 import type { GlobeEngine, MapReadiness } from "./globeEngine";
@@ -14,7 +14,15 @@ interface Props {
   elapsed: number;
   inset?: boolean;
 }
-export default function MapScene(props: Props) {
+export default function MapScene(input: Props) {
+  const stations = useMemo(
+    () =>
+      input.settings.showStations && !input.inset
+        ? input.stations.filter((s) => s.enabled)
+        : [],
+    [input.stations, input.settings.showStations, input.inset],
+  );
+  const props = { ...input, stations };
   if (props.settings.renderer === "detail") return <DetailedGlobe {...props} />;
   return (
     <div

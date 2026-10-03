@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { Quake } from "./types";
+import {
+  filterEvents,
+  matchesEvent,
+  mergeNotices,
+} from "./broadcast/liveEvents";
 
 export type DisplayMode = "map" | "fixed" | "tour";
 export type CameraMode = "epicenter" | "region" | "global";
@@ -34,6 +39,8 @@ export interface TourSettings {
   layoutLocked: boolean;
   renderer: MapRenderer;
   showWaves: boolean;
+  showStations: boolean;
+  showEvents: boolean;
   motion: boolean;
   candidates: boolean;
   camera: CameraMode;
@@ -53,6 +60,8 @@ const defaults: TourSettings = {
   layoutLocked: false,
   renderer: "simple",
   showWaves: true,
+  showStations: true,
+  showEvents: true,
   motion: true,
   candidates: false,
   camera: "epicenter",
@@ -133,27 +142,15 @@ export function useBroadcast(locked: boolean) {
   const progress = useRef(0);
   settingsRef.current = settings;
   const playlist = useMemo(
-    () =>
-      (feed?.events || [])
-        .map((e) =>
-          settings.source === "all" || e.source === settings.source
-            ? e
-            : e.alternate_reports?.find(
-                (report) => report.source === settings.source,
-              ) || e,
-        )
-        .filter(
-          (e) =>
-            (e.magnitude ?? -2) >= settings.minMagnitude &&
-            (settings.source === "all" || e.source === settings.source) &&
-            (settings.candidates || e.status !== "candidate"),
-        ),
+    () => filterEvents(feed?.events || [], settings),
     [feed?.events, settings.minMagnitude, settings.source, settings.candidates],
   );
   playlistRef.current = playlist;
   const event =
     playlist.find((e) => e.id === currentId) ||
-    (activeNotice?.id === currentId ? activeNotice : null);
+    (activeNotice?.id === currentId && matchesEvent(activeNotice, settings)
+      ? activeNotice
+      : null);
   const select = useCallback((e: Quake, bulletin: Bulletin | null = null) => {
     if (bulletin)
       pending.current = pending.current.filter(
@@ -196,7 +193,7 @@ export function useBroadcast(locked: boolean) {
     if (
       playlist.length &&
       !playlist.some((e) => e.id === currentRef.current) &&
-      !activeNotice
+      (!activeNotice || !matchesEvent(activeNotice, settings))
     )
       select(playlist[0]);
     pending.current = pending.current.filter(
@@ -232,18 +229,12 @@ export function useBroadcast(locked: boolean) {
         setFeed(result);
         setConnectionError("");
         const options = settingsRef.current;
-        const fresh = result.notices.filter(
-          (e) =>
-            Date.now() - Date.parse(e.received_at) < 300000 &&
-            (e.magnitude ?? -2) >= options.minMagnitude &&
-            (options.source === "all" || options.source === e.source) &&
-            (options.candidates || e.status !== "candidate"),
-        );
+        const fresh = mergeNotices([], result.notices, options);
         if (fresh.length) {
-          pending.current = [...pending.current, ...fresh].slice(-12);
-          setNotice(fresh[fresh.length - 1]);
+          pending.current = mergeNotices(pending.current, fresh, options);
+          setNotice(fresh[0]);
           if (options.sound && "speechSynthesis" in window) {
-            const e = fresh[fresh.length - 1];
+            const e = fresh[0];
             const utterance = new SpeechSynthesisUtterance(
               `收到${e.source === "CENC" ? "中国地震台网" : e.source}速报。${e.place}，震级${e.magnitude ?? "待定"}，深度${e.depth_km}千米。${e.status === "candidate" ? "候选事件，尚未复核。" : "请以官方发布为准。"}`,
             );
@@ -266,9 +257,8 @@ export function useBroadcast(locked: boolean) {
     };
   }, [locked]);
   useEffect(() => {
-    if (mode === "tour" && !paused && !activeNotice && pending.current.length)
-      next();
-  }, [notice, mode, paused, activeNotice, next]);
+    if (mode === "tour" && !paused && pending.current.length) next();
+  }, [notice, mode, paused, next]);
   useEffect(() => {
     lastTick.current = performance.now();
     if (mode !== "tour" || paused || !event) return;

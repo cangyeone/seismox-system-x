@@ -375,3 +375,45 @@ def test_same_origin_checks_preserve_nondefault_public_port(client):
         == 403
     )
     assert client.post("/api/auth/logout").status_code == 200
+
+
+def test_broadcast_provider_requires_admin_and_valid_cloud_configuration(client):
+    login(client)
+    original = client.get("/api/settings").json()["runtime"]
+    config = original["config"]
+    config["system"]["broadcast_llm_provider"] = "cloud"
+    config["system"]["cloud_llm_base_url"] = ""
+    config["system"]["cloud_llm_model"] = ""
+    assert (
+        client.put(
+            "/api/settings", json={"revision": original["revision"], "config": config}
+        ).status_code
+        == 422
+    )
+    config["system"]["cloud_llm_base_url"] = "https://model.example/v1"
+    config["system"]["cloud_llm_model"] = "example-online"
+    saved = client.put(
+        "/api/settings", json={"revision": original["revision"], "config": config}
+    )
+    assert saved.status_code == 200
+    assert saved.json()["config"]["system"]["broadcast_llm_provider"] == "cloud"
+    client.post("/api/auth/logout")
+    assert (
+        client.put("/api/settings", json={"revision": 1, "config": config}).status_code
+        == 401
+    )
+
+
+def test_older_configuration_gains_model_provider_without_losing_values(client):
+    from backend.runtime_settings import snapshot, RuntimeConfig
+
+    config = RuntimeConfig().model_dump()
+    del config["system"]["broadcast_llm_provider"]
+    config["phase"]["p_threshold"] = 0.42
+    state(
+        "runtime:configuration", {"revision": 7, "updated_at": None, "config": config}
+    )
+    migrated = snapshot()
+    assert migrated["revision"] == 7
+    assert migrated["config"]["system"]["broadcast_llm_provider"] == "local"
+    assert migrated["config"]["phase"]["p_threshold"] == 0.42

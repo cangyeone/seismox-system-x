@@ -19,6 +19,8 @@ from backend.app import app
 
 @pytest.fixture
 def database(tmp_path, monkeypatch):
+    for key, value in settings.model_dump().items():
+        monkeypatch.setattr(settings, key, value)
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "auto_sync", False)
     monkeypatch.setattr(settings, "api_token", "")
@@ -274,3 +276,96 @@ def test_science_citation_is_not_replaced_by_regional_web_result(database, monke
         source["url"].startswith("https://en.wikipedia.org")
         for source in context["sources"]
     )
+
+
+def test_broadcast_model_switch_separates_cache_and_skips_obsolete_queue(
+    database, monkeypatch
+):
+    from backend.broadcast import model_profile, brief_key, save
+    from backend.runtime_settings import (
+        RuntimeConfig,
+        UpdateConfig,
+        save as save_settings,
+    )
+
+    event = insert()
+    config = RuntimeConfig()
+    config.system.broadcast_llm_provider = "local"
+    config.system.cloud_llm_base_url = "https://model.example/v1"
+    config.system.cloud_llm_model = "cloud-test"
+    save_settings(UpdateConfig(revision=0, config=config), "test-admin")
+    local_key = brief_key(event, model_profile())
+    save(
+        local_key, {"status": "ready", "provider": "local", "analysis": "local cached"}
+    )
+    calls = []
+
+    async def research(e):
+        return {
+            "geology": "区域背景",
+            "local_context": "",
+            "science": "P波",
+            "science_title": "P 波与 S 波",
+            "sources": [],
+        }
+
+    async def complete(messages, output, provider):
+        calls.append(provider)
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "analysis": "online facts",
+                                "geology": "regional facts",
+                                "science": "P wave facts",
+                            }
+                        )
+                    }
+                }
+            ]
+        }, "cloud-test"
+
+    monkeypatch.setattr("backend.broadcast.research", research)
+    monkeypatch.setattr("backend.broadcast.complete", complete)
+
+    async def run():
+        service = BroadcastService()
+        assert (await service.brief(event))["analysis"] == "local cached"
+        await service.brief({**event, "id": "obsolete-local"}, True)
+        config.system.broadcast_llm_provider = "cloud"
+        save_settings(UpdateConfig(revision=1, config=config), "test-admin")
+        assert brief_key(event, model_profile()) != local_key
+        assert (await service.brief(event))["status"] == "idle"
+        service.start()
+        await service.brief(event, True)
+        await asyncio.wait_for(service.ai_queue.join(), 3)
+        result = await service.brief(event)
+        assert result["provider"] == "cloud" and result["model"] == "cloud-test"
+        assert result["total_budget"] < 8000
+        assert calls == ["cloud"]
+        assert cached(local_key)["analysis"] == "local cached"
+        assert "endpoint" not in result and "api_key" not in json.dumps(result)
+        await service.stop()
+
+    asyncio.run(run())
+
+
+def test_public_notices_and_playlist_include_later_events_and_parameter_revisions(
+    database,
+):
+    a = insert()
+    observe_events(True)
+    initial = feed()
+    b = insert("usgs:later", seconds=-1, lon=140)
+    observe_events()
+    updated = feed(initial["cursor"])
+    assert updated["events"][0]["id"] == b["id"]
+    assert updated["notices"][0]["id"] == b["id"]
+    with connect() as db:
+        db.execute("UPDATE events SET magnitude=5.2,version=2 WHERE id=?", (b["id"],))
+    observe_events()
+    revised = feed(updated["cursor"])
+    assert revised["events"][0]["magnitude"] == 5.2
+    assert not revised["notices"]

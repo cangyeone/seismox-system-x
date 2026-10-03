@@ -1,4 +1,4 @@
-export type CardId = "waves" | "ai" | "context" | "science";
+export type CardId = "waves" | "ai" | "context" | "science" | "events";
 export interface CardRect {
   x: number;
   y: number;
@@ -7,7 +7,8 @@ export interface CardRect {
 }
 export const CARD_LAYOUT_KEY = "seismicx-cards-v1";
 export const defaultCards: Record<CardId, CardRect> = {
-  waves: { x: 0.035, y: 0.62, w: 0.49, h: 0.27 },
+  waves: { x: 0.35, y: 0.62, w: 0.34, h: 0.27 },
+  events: { x: 0.035, y: 0.62, w: 0.295, h: 0.27 },
   ai: { x: 0.715, y: 0.17, w: 0.26, h: 0.22 },
   context: { x: 0.715, y: 0.41, w: 0.26, h: 0.24 },
   science: { x: 0.715, y: 0.67, w: 0.26, h: 0.22 },

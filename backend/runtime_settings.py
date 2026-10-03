@@ -2,6 +2,7 @@
 
 import json
 import math
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fastapi import HTTPException
 from .config import settings
@@ -96,6 +97,9 @@ class System(StrictModel):
     edge_input_delay_seconds: int = Field(
         default_factory=lambda: settings.edge_input_delay_seconds, ge=5, le=120
     )
+    broadcast_llm_provider: Literal["local", "cloud"] = Field(
+        default_factory=lambda: settings.broadcast_llm_provider
+    )
     llm_base_url: str = Field(
         default_factory=lambda: settings.llm_base_url, max_length=300
     )
@@ -132,6 +136,10 @@ class System(StrictModel):
                 or parsed.fragment
             ):
                 raise ValueError("模型接口必须是无账号、密码及查询参数的 HTTP(S) URL")
+        if self.broadcast_llm_provider == "cloud" and (
+            not self.cloud_llm_base_url.strip() or not self.cloud_llm_model.strip()
+        ):
+            raise ValueError("选择在线演播模型前，请填写在线模型接口和名称")
         if self.edge_interval_seconds > self.edge_window_seconds - 30:
             raise ValueError("推理窗口必须至少比周期长 30 秒，以保持连续覆盖")
         if self.llm_output_tokens > self.llm_context_tokens // 2:
@@ -152,11 +160,14 @@ class UpdateConfig(StrictModel):
 
 
 def snapshot():
-    return state("runtime:configuration") or {
-        "revision": 0,
-        "config": RuntimeConfig().model_dump(),
-        "updated_at": None,
-    }
+    stored = state("runtime:configuration")
+    if stored:
+        # Older saved configurations acquire new fields without changing their revision.
+        return {
+            **stored,
+            "config": RuntimeConfig.model_validate(stored["config"]).model_dump(),
+        }
+    return {"revision": 0, "config": RuntimeConfig().model_dump(), "updated_at": None}
 
 
 def refresh():

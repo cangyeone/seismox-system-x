@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     catalog_poll_seconds: int = 30
     broadcast_ai_interval_seconds: int = 60
     broadcast_relay_url: str = ""
+    broadcast_llm_provider: Literal["local", "cloud"] = "local"
     api_token: str = ""  # Deprecated, deliberately grants no access.
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen3:4b"

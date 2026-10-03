@@ -280,6 +280,14 @@ export class GlobeEngine {
     if (key === this.markerKey) return;
     this.markerKey = key;
     this.selected = event;
+    (this.viewer.container as HTMLElement).dataset.eventCount = String(
+      this.inset
+        ? 0
+        : events.slice(0, 160).filter((e) => e.id !== event?.id).length,
+    );
+    (this.viewer.container as HTMLElement).dataset.stationCount = String(
+      this.inset ? 0 : stations.filter((s) => s.enabled).length,
+    );
     const entities = this.viewer.entities;
     for (const entity of [...entities.values])
       if (entity.id.startsWith("mark:")) entities.remove(entity);
@@ -310,8 +318,8 @@ export class GlobeEngine {
             `quake:${quake.id}`,
             quake.longitude,
             quake.latitude,
-            Math.max(4, Math.min(11, (quake.magnitude || 2) * 1.4)),
-            amber.withAlpha(0.8),
+            Math.max(5, Math.min(10, (quake.magnitude || 2) * 1.4)),
+            amber.withAlpha(0.95),
           );
       for (const station of stations.filter((s) => s.enabled))
         addPoint(

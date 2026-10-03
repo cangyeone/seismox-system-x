@@ -2449,7 +2449,7 @@ body.broadcast-immersive #root > .app-shell {
     max-width: none;
   }
 }
-@media (max-height: 600px) and (min-width: 600px) and (orientation: landscape) {
+@media (max-height: 600px) and (orientation: landscape) {
   .broadcast-stage > .floating-card.is-adaptive {
     display: none;
     position: absolute;
@@ -2517,4 +2517,151 @@ body.broadcast-immersive #root > .app-shell {
   height: 100%;
   min-width: 0;
   margin: 0;
+}
+
+/* Parameter labels and UTC timestamps form complete, horizontally scrollable rows. */
+.broadcast-event .broadcast-event-facts {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 9px 14px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #487480 #0a1b28;
+  padding-bottom: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.broadcast-event .broadcast-event-facts > div {
+  display: contents;
+}
+.broadcast-event .broadcast-event-facts dt {
+  white-space: nowrap;
+  min-width: 4em;
+}
+.broadcast-event .broadcast-event-facts dd {
+  white-space: nowrap;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: normal;
+}
+.broadcast-event .broadcast-event-facts dd small {
+  display: inline;
+  white-space: nowrap;
+}
+.broadcast-stage .floating-card-content,
+.broadcast-settings {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #558391 #0a1b28;
+}
+.broadcast-stage ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.broadcast-stage ::-webkit-scrollbar-thumb {
+  background: #426c7b;
+  border: 1px solid #0a1b28;
+  border-radius: 5px;
+}
+.broadcast-stage ::-webkit-scrollbar-track {
+  background: #071722;
+}
+.broadcast-list-card .floating-card-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.broadcast-list-card .broadcast-card-title,
+.broadcast-list-status {
+  flex-shrink: 0;
+}
+.broadcast-list-status {
+  margin: 0 0 8px;
+  color: #88afc0;
+  font-size: 9px;
+}
+.broadcast-event-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #558391 #0a1b28;
+}
+.broadcast-event-list button {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  padding: 9px 6px;
+  text-align: left;
+  color: #c5dce7;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #244151;
+  align-items: center;
+}
+.broadcast-event-list button:hover {
+  background: #163a48;
+}
+.broadcast-event-list button.is-current {
+  background: #234743;
+  box-shadow: inset 2px 0 #73e6ce;
+}
+.broadcast-list-mag {
+  flex: 0 0 45px;
+  color: #fac887;
+  font-size: 9px;
+}
+.broadcast-list-mag b {
+  display: block;
+  font-size: 21px;
+  font-weight: 500;
+}
+.broadcast-list-detail {
+  flex: 1;
+  min-width: 0;
+}
+.broadcast-list-detail strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.broadcast-list-detail small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 5px;
+  font-size: 8px;
+  color: #89aebd;
+}
+.broadcast-list-detail time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.broadcast-compact-tabs {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+}
+.broadcast-compact-tabs button {
+  flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .broadcast-list-card .floating-card-content {
+    height: 320px;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .broadcast-list-card .floating-card-content {
+    height: 100%;
+  }
+  .broadcast-stage[data-compact-panel="events"]
+    > .floating-card[data-card="events"] {
+    display: block;
+  }
 }
