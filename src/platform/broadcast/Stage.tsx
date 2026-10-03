@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowLeft,
   BrainCircuit,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -22,8 +23,12 @@ import type {
   BroadcastController,
   CameraMode,
   MapSurface,
+  MapRenderer,
 } from "../broadcastState";
 import Globe from "./Globe";
+import FloatingCard from "./FloatingCard";
+import MapCachePanel from "./MapCachePanel";
+import { CARD_LAYOUT_KEY } from "./cardLayout";
 import "./broadcast.css";
 
 interface Source {
@@ -66,7 +71,12 @@ const ready = (status: string) => status === "ready";
 function useEventMedia(
   event: Quake | null,
   next: Quake | undefined,
-  enabled: { showAI: boolean; showGeology: boolean; showWaves: boolean },
+  enabled: {
+    showAI: boolean;
+    showGeology: boolean;
+    showScience: boolean;
+    showWaves: boolean;
+  },
 ) {
   const [brief, setBrief] = useState<Brief | null>(null),
     [waves, setWaves] = useState<WaveBundle | null>(null);
@@ -81,7 +91,7 @@ function useEventMedia(
         event.magnitude,
       ].join(":")
     : "";
-  const wantAI = enabled.showAI || enabled.showGeology;
+  const wantAI = enabled.showAI || enabled.showGeology || enabled.showScience;
   useEffect(() => {
     setBrief(null);
     setWaves(null);
@@ -206,7 +216,7 @@ function WaveCard({
     return { x, y, duration, lo, hi, lines };
   }, [bundle, event.origin_time]);
   return (
-    <section className="broadcast-card broadcast-wave">
+    <>
       <div className="broadcast-card-title">
         <Activity size={19} />
         <h3>
@@ -217,6 +227,7 @@ function WaveCard({
       {graph ? (
         <svg
           viewBox="0 0 700 225"
+          preserveAspectRatio="none"
           role="img"
           aria-label="真实台站波形，纵轴震中距、横轴相对发震时间"
         >
@@ -301,7 +312,7 @@ function WaveCard({
           ))}
         </details>
       )}
-    </section>
+    </>
   );
 }
 function SourceLinks({ sources }: { sources: Source[] }) {
@@ -333,20 +344,23 @@ export default function BroadcastStage({
 }) {
   const [showSettings, setShowSettings] = useState(false),
     [fullscreenError, setFullscreenError] = useState("");
+  const [layoutReset, setLayoutReset] = useState(0);
   const [compactPanel, setCompactPanel] = useState<string | null>(null);
   useEffect(() => setCompactPanel(null), [b.event?.id]);
   const panels = [
     ["waves", "波形", b.settings.showWaves],
     ["ai", "AI 解读", b.settings.showAI],
-    ["context", "地质科普", b.settings.showGeology],
+    ["context", "区域地质", b.settings.showGeology],
+    ["science", "地震科普", b.settings.showScience],
   ] as const;
   const available = panels.filter((p) => p[2]);
   const automaticPanel =
-    b.elapsed / b.settings.duration < 0.3
-      ? "waves"
-      : b.elapsed / b.settings.duration < 0.65
-        ? "ai"
-        : "context";
+    available[
+      Math.min(
+        available.length - 1,
+        Math.floor((b.elapsed / b.settings.duration) * available.length),
+      )
+    ]?.[0] || "none";
   const activePanel =
     available.find((p) => p[0] === (compactPanel || automaticPanel))?.[0] ||
     available[0]?.[0] ||
@@ -423,6 +437,23 @@ export default function BroadcastStage({
         </div>
       </header>
       <nav className="broadcast-map-tools" aria-label="三维地图视角">
+        <div className="broadcast-render-modes" aria-label="地图渲染模式">
+          {(
+            [
+              ["simple", "简洁地球"],
+              ["flat", "平面地图"],
+              ["detail", "精细三维"],
+            ] as [MapRenderer, string][]
+          ).map(([renderer, title]) => (
+            <button
+              key={renderer}
+              aria-pressed={b.settings.renderer === renderer}
+              onClick={() => b.setSettings({ ...b.settings, renderer })}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
         <div className="broadcast-camera-modes">
           {(
             [
@@ -446,15 +477,18 @@ export default function BroadcastStage({
               ["satellite", "卫星底图"],
               ["relief", "地形晕渲"],
             ] as [MapSurface, string][]
-          ).map(([surface, title]) => (
-            <button
-              key={surface}
-              aria-pressed={b.settings.surface === surface}
-              onClick={() => b.setSettings({ ...b.settings, surface })}
-            >
-              {title}
-            </button>
-          ))}
+          ).map(
+            ([surface, title]) =>
+              b.settings.renderer === "detail" && (
+                <button
+                  key={surface}
+                  aria-pressed={b.settings.surface === surface}
+                  onClick={() => b.setSettings({ ...b.settings, surface })}
+                >
+                  {title}
+                </button>
+              ),
+          )}
           <button
             onClick={() => setShowSettings(true)}
             aria-label="调整地图区域"
@@ -535,9 +569,15 @@ export default function BroadcastStage({
               查看目录与震相 <ChevronRight size={14} />
             </button>
           </section>
-          <aside className="broadcast-insights">
+          <>
             {b.settings.showAI && (
-              <section className="broadcast-card broadcast-ai">
+              <FloatingCard
+                id="ai"
+                label="AI 事件解读"
+                className="broadcast-ai"
+                locked={b.settings.layoutLocked}
+                reset={layoutReset}
+              >
                 <div className="broadcast-card-title">
                   <BrainCircuit size={21} />
                   <h3>AI 事件解读</h3>
@@ -572,10 +612,16 @@ export default function BroadcastStage({
                   </span>
                   <small>AI 辅助解读 · 不作地震预测</small>
                 </footer>
-              </section>
+              </FloatingCard>
             )}
             {b.settings.showGeology && (
-              <section className="broadcast-card broadcast-context">
+              <FloatingCard
+                id="context"
+                label="区域地质"
+                className="broadcast-context"
+                locked={b.settings.layoutLocked}
+                reset={layoutReset}
+              >
                 <Globe
                   event={event}
                   events={[]}
@@ -587,9 +633,7 @@ export default function BroadcastStage({
                 />
                 <div className="broadcast-card-title">
                   <Globe2 size={20} />
-                  <h3>
-                    区域地质 <span>/ 地震科普</span>
-                  </h3>
+                  <h3>区域地质</h3>
                 </div>
                 <div className="broadcast-context-block">
                   <h4>区域背景</h4>
@@ -599,26 +643,67 @@ export default function BroadcastStage({
                       "正在查询震中周边的板块边界与当地公开资料。"}
                   </p>
                 </div>
-                <div className="broadcast-science">
-                  <h4>{context?.science_title || "地震科普"}</h4>
-                  <p>
-                    {brief?.science ||
-                      context?.science ||
-                      "地震目录可能随着台站资料增加而修订。回放内容不代表当前正在发生地震。"}
-                  </p>
-                </div>
                 {!!context?.sources.length && (
-                  <SourceLinks sources={context.sources} />
+                  <SourceLinks
+                    sources={context.sources.filter(
+                      (source) => source.kind !== "science",
+                    )}
+                  />
                 )}
                 {!!context?.errors?.length && (
                   <small className="broadcast-context-warning">
                     {context.errors.join("；")}
                   </small>
                 )}
-              </section>
+              </FloatingCard>
             )}
-          </aside>
-          {b.settings.showWaves && <WaveCard bundle={waves} event={event} />}
+          </>
+          {b.settings.showScience && (
+            <FloatingCard
+              id="science"
+              label="地震科普"
+              className="broadcast-science-card"
+              locked={b.settings.layoutLocked}
+              reset={layoutReset}
+            >
+              <div className="broadcast-card-title">
+                <BookOpen size={20} />
+                <h3>地震科普</h3>
+                <span className="broadcast-chip">随事件选题</span>
+              </div>
+              <div className="broadcast-science">
+                <h4>{context?.science_title || "地震科普"}</h4>
+                <p>
+                  {brief?.science ||
+                    context?.science ||
+                    "地震目录可能随着台站资料增加而修订。回放内容不代表当前正在发生地震。"}
+                </p>
+              </div>
+              <small className="science-provenance">
+                {brief?.science
+                  ? "本地模型 · 依据公开科普资料"
+                  : "公开科普资料 · 本地解读生成中"}
+              </small>
+              {!!context?.sources.length && (
+                <SourceLinks
+                  sources={context.sources.filter(
+                    (source) => source.kind === "science",
+                  )}
+                />
+              )}
+            </FloatingCard>
+          )}
+          {b.settings.showWaves && (
+            <FloatingCard
+              id="waves"
+              label="真实波形"
+              className="broadcast-wave"
+              locked={b.settings.layoutLocked}
+              reset={layoutReset}
+            >
+              <WaveCard bundle={waves} event={event} />
+            </FloatingCard>
+          )}
         </>
       ) : (
         <div className="broadcast-empty">
@@ -777,6 +862,38 @@ export default function BroadcastStage({
           </header>
           <p>设置保存在当前浏览器。新速报按相同筛选插播。</p>
           <fieldset className="broadcast-region-settings">
+            <legend>浮动卡片布局</legend>
+            <p>
+              电脑：拖动卡片顶部手柄移动，拖动右下角改变宽高。支持方向键微调。手机自动排版。
+            </p>
+            <label className="broadcast-toggle">
+              <span>锁定卡片位置和大小</span>
+              <input
+                type="checkbox"
+                checked={b.settings.layoutLocked}
+                onChange={(e) =>
+                  b.setSettings({
+                    ...b.settings,
+                    layoutLocked: e.target.checked,
+                  })
+                }
+              />
+            </label>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.removeItem(CARD_LAYOUT_KEY);
+                } catch {
+                  /* private mode */
+                }
+                setLayoutReset((n) => n + 1);
+              }}
+            >
+              恢复默认卡片布局
+            </button>
+          </fieldset>
+          <MapCachePanel />
+          <fieldset className="broadcast-region-settings">
             <legend>固定区域 / 全球朝向</legend>
             <div className="broadcast-region-coordinates">
               <label>
@@ -923,7 +1040,8 @@ export default function BroadcastStage({
           {(
             [
               ["showAI", "本地 AI 解读"],
-              ["showGeology", "区域地质与科普"],
+              ["showGeology", "区域地质卡片"],
+              ["showScience", "地震科普卡片"],
               ["showWaves", "真实事件波形"],
               ["motion", "镜头推进与震中动画"],
               ["candidates", "包括未复核候选事件"],

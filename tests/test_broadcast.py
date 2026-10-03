@@ -220,3 +220,24 @@ def test_concurrent_metadata_transactions_do_not_deadlock(database):
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(write, i) for i in range(96)]
         assert [f.result(timeout=5) for f in futures] == list(range(96))
+
+
+def test_science_topics_are_distinct_persistent_and_bounded(database):
+    from backend.broadcast_context import science_for, SCIENCE
+
+    events = [{"id": f"topic:{i}"} for i in range(12)]
+    topics = [science_for(e)[0] for e in events]
+    assert len(set(topics)) == len(SCIENCE) == 12
+    assert [science_for(e)[0] for e in reversed(events)] == list(reversed(topics))
+    # Revising a magnitude keeps the selected educational topic.
+    assert science_for({**events[0], "magnitude": 7})[0] == topics[0]
+    for i in range(12, 215):
+        science_for({"id": f"topic:{i}"})
+    with connect() as db:
+        stored = json.loads(
+            db.execute(
+                "SELECT value FROM state WHERE key='broadcast:science-topics:v2'"
+            ).fetchone()[0]
+        )
+    assert len(stored) == 200
+    assert len({item[1] for item in stored[-12:]}) == 12

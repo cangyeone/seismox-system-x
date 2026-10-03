@@ -151,7 +151,7 @@ class BroadcastService:
                     "error": "开发板本地模型服务暂不可达；保留目录事实",
                     "provider": "local",
                 }
-        key = "brief:" + fingerprint(event)
+        key = "brief-v2:" + fingerprint(event)
         result = cached(key)
         if key in self.ai_pending:
             return result or {"status": "queued", "provider": "local"}

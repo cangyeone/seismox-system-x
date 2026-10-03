@@ -3,6 +3,7 @@ import {
   geoDistance,
   geoGraticule10,
   geoOrthographic,
+  geoMercator,
   geoPath,
   interpolateNumber,
 } from "d3";
@@ -19,7 +20,10 @@ function loadGeography() {
           return r.json();
         }),
       ),
-    ) as Promise<[FeatureCollection, FeatureCollection]>;
+    ).catch((error) => {
+      geography = undefined;
+      throw error;
+    }) as Promise<[FeatureCollection, FeatureCollection]>;
   return geography;
 }
 export default memo(function Globe({
@@ -28,19 +32,32 @@ export default memo(function Globe({
   stations,
   moving,
   settings,
+  flat = false,
+  inset = false,
 }: {
   event: Quake | null;
   events: Quake[];
   stations: Station[];
   moving: boolean;
   settings: TourSettings;
+  flat?: boolean;
+  inset?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [data, setData] = useState<
     [FeatureCollection, FeatureCollection] | null
   >(null);
   const [error, setError] = useState("");
+  const revision = useRef(0);
   const state = useRef({ event, events, stations, moving, settings });
+  if (
+    state.current.event !== event ||
+    state.current.events !== events ||
+    state.current.stations !== stations ||
+    state.current.moving !== moving ||
+    state.current.settings !== settings
+  )
+    revision.current++;
   state.current = { event, events, stations, moving, settings };
   useEffect(() => {
     let mounted = true;
@@ -66,12 +83,15 @@ export default memo(function Globe({
       last = 0,
       phase = 0,
       flight = 1,
-      lastId = "";
+      lastId = "",
+      lastRevision = -1,
+      onScreen = true;
     let center = [110, 18],
       from = center,
       target = center,
       zoom = 0.95;
     const resize = () => {
+      revision.current++;
       const box = canvas.getBoundingClientRect();
       width = box.width;
       height = box.height;
@@ -82,13 +102,25 @@ export default memo(function Globe({
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    const visibility = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      revision.current++;
+    });
+    visibility.observe(canvas);
     resize();
-    const projection = geoOrthographic(),
+    const projection = flat ? geoMercator() : geoOrthographic(),
       path = geoPath(projection, ctx),
       grid = geoGraticule10();
     const draw = (stamp: number) => {
       frame = requestAnimationFrame(draw);
-      if (document.hidden || stamp - last < 40) return; // 25 fps is ample for camera motion.
+      if (
+        !onScreen ||
+        !width ||
+        !height ||
+        document.hidden ||
+        stamp - last < (inset ? 100 : 40)
+      )
+        return; // 25 fps is ample for camera motion.
       const dt = Math.min((stamp - last) / 1000, 0.1);
       last = stamp;
       const {
@@ -99,6 +131,8 @@ export default memo(function Globe({
         settings: options,
       } = state.current;
       const motion = animate && !reduce.matches;
+      if (!motion && lastRevision === revision.current) return;
+      lastRevision = revision.current;
       if (quake && quake.id !== lastId) {
         lastId = quake.id;
         from = [...center];
@@ -108,7 +142,8 @@ export default memo(function Globe({
           center[0] + delta,
           Math.max(-72, Math.min(72, quake.latitude)),
         ];
-        flight = 0;
+        flight = inset ? 1 : 0;
+        phase = 0;
       }
       if (motion) {
         phase += dt;
@@ -120,17 +155,37 @@ export default memo(function Globe({
         interpolateNumber(from[0], target[0])(ease),
         interpolateNumber(from[1], target[1])(ease),
       ];
-      if (options.camera !== "epicenter")
+      if (!inset && options.camera !== "epicenter")
         center = [options.regionLongitude, options.regionLatitude];
-      zoom = 0.94 + 0.15 * ease + (motion ? 0.022 * Math.sin(phase / 8) : 0);
+      const cycle = (phase % options.duration) / options.duration;
+      zoom = inset
+        ? 1.7
+        : options.camera === "global"
+          ? 0.96
+          : options.camera === "region"
+            ? Math.max(1, Math.min(5, 6000 / options.regionRange))
+            : 1 + (motion ? Math.sin(cycle * Math.PI) ** 2 * 0.8 : 0.12);
       const cx = width < 650 ? width * 0.52 : width * 0.48,
         cy = height * 0.45;
       const radius = Math.min(width * 0.46, height * 0.52) * zoom;
       projection
         .translate([cx, cy])
-        .scale(radius)
-        .rotate([-center[0], -center[1], -8])
-        .clipAngle(90);
+        .scale(
+          flat
+            ? Math.min(width / (2 * Math.PI), height / (2 * Math.PI)) * zoom
+            : radius,
+        )
+        .rotate(flat ? [-center[0], 0, 0] : [-center[0], -center[1], -8])
+        .center(
+          flat
+            ? [0, options.camera === "global" && !inset ? 0 : center[1]]
+            : [0, 0],
+        )
+        .clipAngle(flat ? null : 90)
+        .clipExtent([
+          [0, 0],
+          [width, height],
+        ]);
       ctx.clearRect(0, 0, width, height);
       const aura = ctx.createRadialGradient(
         cx,
@@ -185,7 +240,7 @@ export default memo(function Globe({
       ctx.stroke();
       ctx.setLineDash([]);
       const visible = (lon: number, lat: number) =>
-        geoDistance([center[0], center[1]], [lon, lat]) < Math.PI / 2;
+        flat || geoDistance([center[0], center[1]], [lon, lat]) < Math.PI / 2;
       for (const station of sites) {
         if (!visible(station.longitude, station.latitude)) continue;
         const p = projection([station.longitude, station.latitude]);
@@ -229,7 +284,7 @@ export default memo(function Globe({
       ctx.beginPath();
       path({ type: "Sphere" });
       ctx.fillStyle = shadow;
-      ctx.fill();
+      if (!flat) ctx.fill();
       if (quake && visible(quake.longitude, quake.latitude)) {
         const p = projection([quake.longitude, quake.latitude]);
         if (p) {
@@ -262,13 +317,15 @@ export default memo(function Globe({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      visibility.disconnect();
     };
-  }, [data]);
+  }, [data, flat, inset]);
   return (
     <>
       <canvas
         ref={ref}
         className="broadcast-globe"
+        data-ready={!!data}
         role="img"
         aria-label={`全球台站、板块边界与地震分布${event ? `，当前震中 ${event.place}` : ""}`}
       />

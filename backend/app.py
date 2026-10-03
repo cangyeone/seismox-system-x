@@ -766,6 +766,16 @@ if (ROOT / "dist/cesium").is_dir():
     app.mount("/cesium", StaticFiles(directory=ROOT / "dist/cesium"), name="cesium")
 
 
+@app.get("/map-cache-worker.js")
+@app.get("/map-cache-policy.js")
+async def map_cache_script(request: Request):
+    return FileResponse(
+        ROOT / "public" / request.url.path.lstrip("/"),
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
 @app.get("/map-sources.html")
 def map_sources():
     return FileResponse(ROOT / "public/map-sources.html")

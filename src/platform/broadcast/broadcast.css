@@ -1049,7 +1049,7 @@ body.broadcast-immersive #root > .app-shell {
     bottom: 15px;
   }
 }
-@media (max-width: 900px), (max-width: 1100px) and (orientation: portrait) {
+@media (max-width: 1100px) {
   .broadcast-stage.is-fixed,
   .broadcast-stage.is-immersive {
     min-height: 0;
@@ -1417,7 +1417,7 @@ body.broadcast-immersive #root > .app-shell {
     animation: none;
   }
 }
-@media (min-width: 901px) {
+@media (min-width: 1101px) {
   .broadcast-event {
     top: 13%;
   }
@@ -1448,7 +1448,7 @@ body.broadcast-immersive #root > .app-shell {
   white-space: nowrap;
   font-size: 11px;
 }
-@media (max-width: 900px), (max-width: 1100px) and (orientation: portrait) {
+@media (max-width: 1100px) {
   .broadcast-queued-notice {
     position: sticky;
     top: 0;
@@ -1457,7 +1457,7 @@ body.broadcast-immersive #root > .app-shell {
     font-size: 11px;
   }
 }
-@media (min-width: 901px) {
+@media (min-width: 1101px) {
   .broadcast-insights {
     max-height: calc(100% - 285px);
     overflow-y: auto;
@@ -1475,7 +1475,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-stage.is-immersive {
   padding-top: env(safe-area-inset-top);
 }
-@media (max-width: 900px), (max-width: 1100px) and (orientation: portrait) {
+@media (max-width: 1100px) {
   .broadcast-controls {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
@@ -1752,7 +1752,7 @@ body.broadcast-immersive #root > .app-shell {
   }
 }
 
-@media (min-width: 901px) and (max-width: 1100px) and (orientation: portrait) {
+@media (min-width: 901px) and (max-width: 1100px) {
   .broadcast-event {
     top: auto;
   }
@@ -2284,4 +2284,237 @@ body.broadcast-immersive #root > .app-shell {
 }
 [data-renderer="fallback"] > .broadcast-epicenter {
   display: none;
+}
+
+/* Independent broadcast panels: resize width and height freely without reflowing the map. */
+.broadcast-stage > .floating-card {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  isolation: isolate;
+  z-index: 3;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.broadcast-stage > .floating-card.is-floating {
+  position: absolute;
+  display: block;
+  bottom: auto;
+  right: auto;
+}
+.floating-card-content {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 23px 18px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #365868 transparent;
+}
+.floating-card.is-adjusting {
+  z-index: 9;
+  border-color: #83ffdf;
+  box-shadow:
+    0 0 0 2px #50dec233,
+    0 12px 40px #0008;
+}
+.broadcast-stage .card-drag-handle,
+.broadcast-stage .card-resize-handle {
+  position: absolute;
+  z-index: 5;
+  padding: 0;
+  border: 0;
+  background: #0b2535e8;
+  color: #87adbc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.broadcast-stage .card-drag-handle {
+  top: 1px;
+  left: calc(50% - 30px);
+  width: 60px;
+  height: 18px;
+  cursor: grab;
+  border-radius: 0 0 7px 7px;
+}
+.broadcast-stage .card-resize-handle {
+  bottom: 0;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  cursor: nwse-resize;
+  border-radius: 8px 0 0 0;
+}
+.broadcast-stage .card-drag-handle:hover,
+.broadcast-stage .card-resize-handle:hover {
+  color: #8fffe4;
+  background: #164254;
+}
+.floating-card-content .broadcast-analysis-text {
+  max-height: none;
+  overflow: visible;
+}
+.floating-card-content > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 140px;
+  margin-top: 8px;
+}
+.floating-card-content > svg text {
+  fill: #91b0be;
+  font-size: 10px;
+}
+.floating-card-content > svg .wave-station-label {
+  font-size: 9px;
+}
+.floating-card-content > .broadcast-card-title {
+  margin-bottom: 10px;
+}
+.broadcast-context .floating-card-content > .broadcast-card-title {
+  margin-bottom: 48px;
+}
+.broadcast-science-card .broadcast-science {
+  margin-top: 10px;
+  border-top: 0;
+  padding-top: 0;
+}
+.broadcast-science-card h4 {
+  color: #f2d9a7;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.broadcast-science-card p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: #c2d6e3;
+  margin: 8px 0;
+}
+.science-provenance {
+  font-size: 9px;
+  color: #86a9b9;
+}
+.broadcast-render-modes {
+  display: flex;
+  gap: 2px;
+  background: #071c2bd9;
+  border: 1px solid #34586a;
+  border-radius: 6px;
+  padding: 3px;
+}
+.broadcast-map-tools {
+  flex-wrap: wrap;
+  max-width: 68%;
+}
+.broadcast-settings {
+  z-index: 20;
+}
+.broadcast-controls,
+.broadcast-header {
+  z-index: 10;
+}
+.map-cache-panel p {
+  font-size: 11px;
+}
+@media (max-width: 1100px) {
+  .broadcast-stage > .floating-card.is-adaptive {
+    position: relative;
+    display: block;
+    inset: auto;
+    width: calc(100% - 40px);
+    height: auto;
+    margin: 12px 20px;
+    order: 4;
+    flex-shrink: 0;
+  }
+  .broadcast-stage > .floating-card.broadcast-wave {
+    order: 5;
+  }
+  .floating-card-content {
+    max-height: 520px;
+    padding: 18px;
+  }
+  .broadcast-context .floating-card-content {
+    min-height: 260px;
+  }
+  .broadcast-map-tools {
+    max-width: none;
+  }
+}
+@media (max-height: 600px) and (min-width: 600px) and (orientation: landscape) {
+  .broadcast-stage > .floating-card.is-adaptive {
+    display: none;
+    position: absolute;
+    top: 108px;
+    bottom: 92px;
+    left: auto;
+    right: 18px;
+    width: 35%;
+    height: auto;
+    margin: 0;
+  }
+  .broadcast-stage[data-compact-panel="waves"]
+    > .floating-card[data-card="waves"],
+  .broadcast-stage[data-compact-panel="ai"] > .floating-card[data-card="ai"],
+  .broadcast-stage[data-compact-panel="context"]
+    > .floating-card[data-card="context"],
+  .broadcast-stage[data-compact-panel="science"]
+    > .floating-card[data-card="science"] {
+    display: block;
+  }
+  .floating-card-content {
+    height: 100%;
+    max-height: none;
+    padding: 12px;
+  }
+  .broadcast-map-tools {
+    max-width: calc(100% - 36px);
+  }
+}
+.broadcast-wave .floating-card-content {
+  display: flex;
+  flex-direction: column;
+}
+.broadcast-wave .floating-card-content > svg {
+  flex: 1;
+  height: 0;
+  min-height: 115px;
+}
+.broadcast-wave .broadcast-card-title,
+.broadcast-wave .broadcast-wave-note {
+  flex-shrink: 0;
+}
+@media (min-width: 1101px) and (min-height: 601px) and (orientation: landscape) {
+  .broadcast-controls {
+    bottom: 36px;
+    width: 48%;
+    max-width: 760px;
+  }
+  .broadcast-progress {
+    margin-bottom: 8px;
+  }
+  .broadcast-globe-3d > .broadcast-map-status {
+    top: 233px;
+  }
+  .broadcast-globe-3d > .broadcast-engine-credits {
+    top: 259px;
+  }
+}
+
+.broadcast-globe-3d > canvas.broadcast-globe,
+.broadcast-terrain-scene > canvas.broadcast-globe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
 }

@@ -10,7 +10,7 @@
     "lint": "tsc --noEmit",
     "api": ".venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000",
     "collector": ".venv/bin/python -m backend.collector",
-    "test:map": "node --experimental-strip-types --test tests/map_camera.test.ts"
+    "test:map": "node --experimental-strip-types --test tests/map_*.test.ts"
   },
   "dependencies": {
     "cesium": "1.146.0",

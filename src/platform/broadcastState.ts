@@ -4,6 +4,7 @@ import type { Quake } from "./types";
 
 export type DisplayMode = "map" | "fixed" | "tour";
 export type CameraMode = "epicenter" | "region" | "global";
+export type MapRenderer = "detail" | "simple" | "flat";
 export type MapSurface = "satellite" | "relief";
 export type Bulletin = Quake & { seq: number; received_at: string };
 export interface BroadcastFeed {
@@ -29,6 +30,9 @@ export interface TourSettings {
   sound: boolean;
   showAI: boolean;
   showGeology: boolean;
+  showScience: boolean;
+  layoutLocked: boolean;
+  renderer: MapRenderer;
   showWaves: boolean;
   motion: boolean;
   candidates: boolean;
@@ -45,6 +49,9 @@ const defaults: TourSettings = {
   sound: false,
   showAI: true,
   showGeology: true,
+  showScience: true,
+  layoutLocked: false,
+  renderer: "simple",
   showWaves: true,
   motion: true,
   candidates: false,
@@ -82,6 +89,9 @@ function readSettings(): TourSettings {
       camera: ["epicenter", "region", "global"].includes(raw.camera)
         ? raw.camera
         : "epicenter",
+      renderer: ["detail", "simple", "flat"].includes(raw.renderer)
+        ? raw.renderer
+        : "simple",
       surface: raw.surface === "relief" ? "relief" : "satellite",
       regionLatitude: Number.isFinite(raw.regionLatitude)
         ? Math.max(-85, Math.min(85, raw.regionLatitude))

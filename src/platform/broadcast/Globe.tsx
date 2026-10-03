@@ -14,7 +14,30 @@ interface Props {
   elapsed: number;
   inset?: boolean;
 }
-export default function Globe(props: Props) {
+export default function MapScene(props: Props) {
+  if (props.settings.renderer === "detail") return <DetailedGlobe {...props} />;
+  return (
+    <div
+      className={
+        props.inset
+          ? "broadcast-terrain-scene"
+          : "broadcast-globe broadcast-globe-3d"
+      }
+      data-renderer={props.settings.renderer}
+    >
+      <CanvasGlobe {...props} flat={props.settings.renderer === "flat"} />
+      {!props.inset && (
+        <div className="broadcast-map-status">
+          {props.settings.renderer === "flat"
+            ? "轻量平面地图"
+            : "简洁地球 · 球面投影"}{" "}
+          · Natural Earth / USGS
+        </div>
+      )}
+    </div>
+  );
+}
+function DetailedGlobe(props: Props) {
   const host = useRef<HTMLDivElement>(null),
     credits = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLDivElement>(null);
