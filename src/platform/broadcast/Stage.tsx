@@ -422,7 +422,6 @@ export default function BroadcastStage({
         settings={b.settings}
         elapsed={b.elapsed}
       />
-      <div className="broadcast-vignette" />
       <header className="broadcast-header">
         <div className="broadcast-brand">
           SEISMIC <b>X</b>
@@ -446,70 +445,7 @@ export default function BroadcastStage({
           </span>
         </div>
       </header>
-      <nav className="broadcast-map-tools" aria-label="三维地图视角">
-        <div className="broadcast-render-modes" aria-label="地图渲染模式">
-          {(
-            [
-              ["simple", "简洁地球"],
-              ["flat", "平面地图"],
-              ["detail", "精细三维"],
-            ] as [MapRenderer, string][]
-          ).map(([renderer, title]) => (
-            <button
-              key={renderer}
-              aria-pressed={b.settings.renderer === renderer}
-              onClick={() => b.setSettings({ ...b.settings, renderer })}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-        <div className="broadcast-camera-modes">
-          {(
-            [
-              ["epicenter", "震中巡游"],
-              ["region", "固定区域"],
-              ["global", "全球视角"],
-            ] as [CameraMode, string][]
-          ).map(([camera, title]) => (
-            <button
-              key={camera}
-              aria-pressed={b.settings.camera === camera}
-              onClick={() => b.setSettings({ ...b.settings, camera })}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-        <div className="broadcast-map-surfaces">
-          {(
-            [
-              ["satellite", "卫星底图"],
-              ["relief", "地形晕渲"],
-            ] as [MapSurface, string][]
-          ).map(
-            ([surface, title]) =>
-              b.settings.renderer === "detail" && (
-                <button
-                  key={surface}
-                  aria-pressed={b.settings.surface === surface}
-                  onClick={() => b.setSettings({ ...b.settings, surface })}
-                >
-                  {title}
-                </button>
-              ),
-          )}
-          <button
-            onClick={() => setShowSettings(true)}
-            aria-label="调整地图区域"
-          >
-            调整区域
-          </button>
-          <a href="/map-sources.html" target="_blank" rel="noreferrer">
-            数据来源
-          </a>
-        </div>
-      </nav>
+
       {event ? (
         <>
           <section
@@ -886,38 +822,81 @@ export default function BroadcastStage({
             </button>
           </header>
           <p>设置保存在当前浏览器。新速报按相同筛选插播。</p>
-          <fieldset className="broadcast-region-settings">
-            <legend>浮动卡片布局</legend>
-            <p>
-              电脑：拖动卡片顶部手柄移动，拖动右下角改变宽高。支持方向键微调。手机自动排版。
-            </p>
-            <label className="broadcast-toggle">
-              <span>锁定卡片位置和大小</span>
-              <input
-                type="checkbox"
-                checked={b.settings.layoutLocked}
-                onChange={(e) =>
-                  b.setSettings({
-                    ...b.settings,
-                    layoutLocked: e.target.checked,
-                  })
-                }
-              />
-            </label>
-            <button
-              onClick={() => {
-                try {
-                  localStorage.removeItem(CARD_LAYOUT_KEY);
-                } catch {
-                  /* private mode */
-                }
-                setLayoutReset((n) => n + 1);
-              }}
-            >
-              恢复默认卡片布局
-            </button>
+          <fieldset className="broadcast-region-settings broadcast-map-settings">
+            <legend>地图显示</legend>
+            <div className="broadcast-map-options">
+              <h4>地图模式</h4>
+              <div className="broadcast-render-modes" aria-label="地图渲染模式">
+                {(
+                  [
+                    ["simple", "简洁地球"],
+                    ["flat", "平面地图"],
+                    ["detail", "精细三维"],
+                  ] as [MapRenderer, string][]
+                ).map(([renderer, title]) => (
+                  <button
+                    key={renderer}
+                    aria-pressed={b.settings.renderer === renderer}
+                    onClick={() => b.setSettings({ ...b.settings, renderer })}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+              <h4>镜头视角</h4>
+              <div
+                className="broadcast-camera-modes"
+                role="group"
+                aria-label="地图视角"
+              >
+                {(
+                  [
+                    ["epicenter", "震中巡游"],
+                    ["region", "固定区域"],
+                    ["global", "全球视角"],
+                  ] as [CameraMode, string][]
+                ).map(([camera, title]) => (
+                  <button
+                    key={camera}
+                    aria-pressed={b.settings.camera === camera}
+                    onClick={() => b.setSettings({ ...b.settings, camera })}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+              {b.settings.renderer === "detail" && <h4>地图底图</h4>}
+              <div
+                className="broadcast-map-surfaces"
+                role="group"
+                aria-label="地图底图"
+              >
+                {(
+                  [
+                    ["satellite", "卫星底图"],
+                    ["relief", "地形晕渲"],
+                  ] as [MapSurface, string][]
+                ).map(
+                  ([surface, title]) =>
+                    b.settings.renderer === "detail" && (
+                      <button
+                        key={surface}
+                        aria-pressed={b.settings.surface === surface}
+                        onClick={() =>
+                          b.setSettings({ ...b.settings, surface })
+                        }
+                      >
+                        {title}
+                      </button>
+                    ),
+                )}
+
+                <a href="/map-sources.html" target="_blank" rel="noreferrer">
+                  数据来源
+                </a>
+              </div>
+            </div>
           </fieldset>
-          <MapCachePanel />
           <fieldset className="broadcast-region-settings">
             <legend>固定区域 / 全球朝向</legend>
             <div className="broadcast-region-coordinates">
@@ -1015,6 +994,39 @@ export default function BroadcastStage({
               倍，脉冲与光柱为震中示意。
             </small>
           </fieldset>
+          <fieldset className="broadcast-region-settings">
+            <legend>浮动卡片布局</legend>
+            <p>
+              电脑：拖动卡片顶部手柄移动，拖动右下角改变宽高。支持方向键微调。手机自动排版。
+            </p>
+            <label className="broadcast-toggle">
+              <span>锁定卡片位置和大小</span>
+              <input
+                type="checkbox"
+                checked={b.settings.layoutLocked}
+                onChange={(e) =>
+                  b.setSettings({
+                    ...b.settings,
+                    layoutLocked: e.target.checked,
+                  })
+                }
+              />
+            </label>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.removeItem(CARD_LAYOUT_KEY);
+                } catch {
+                  /* private mode */
+                }
+                setLayoutReset((n) => n + 1);
+              }}
+            >
+              恢复默认卡片布局
+            </button>
+          </fieldset>
+          <MapCachePanel />
+
           <label>
             每个事件时长
             <select

@@ -34,6 +34,7 @@ export default function MapScene(input: Props) {
       data-renderer={props.settings.renderer}
     >
       <CanvasGlobe {...props} flat={props.settings.renderer === "flat"} />
+      {!props.inset && <div className="broadcast-vignette" />}
       {!props.inset && (
         <div className="broadcast-map-status">
           {props.settings.renderer === "flat"
@@ -236,6 +237,7 @@ function DetailedGlobe(props: Props) {
           settings={props.settings}
         />
       )}
+      {!inset && <div className="broadcast-vignette" />}
       <div ref={credits} className="broadcast-engine-credits" />
       <div
         ref={marker}
