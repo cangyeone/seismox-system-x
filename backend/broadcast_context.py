@@ -128,7 +128,7 @@ def clean(value, limit=1000):
 
 
 async def research(event):
-    topic, science, url = science_for(event)
+    topic, science, science_url = science_for(event)
     lat, lon = event["latitude"], event["longitude"]
     sources, errors, geology, local = [], [], "", ""
     async with httpx.AsyncClient(
@@ -268,7 +268,7 @@ async def research(event):
     sources.append(
         {
             "title": "USGS · " + topic,
-            "url": url,
+            "url": science_url,
             "kind": "science",
             "retrieved_at": now(),
         }

@@ -241,3 +241,36 @@ def test_science_topics_are_distinct_persistent_and_bounded(database):
         )
     assert len(stored) == 200
     assert len({item[1] for item in stored[-12:]}) == 12
+
+
+def test_science_citation_is_not_replaced_by_regional_web_result(database, monkeypatch):
+    from backend.broadcast_context import research, science_for
+
+    event = insert()
+    expected_url = science_for(event)[2]
+
+    async def web_json(client, url, params=None):
+        if "usgs.gov" in url:
+            return {"features": []}
+        return {
+            "query": {
+                "pages": {
+                    "1": {
+                        "title": "Example island",
+                        "extract": "An island with mountainous geology.",
+                        "fullurl": "https://en.wikipedia.org/wiki/Example",
+                    }
+                }
+            }
+        }
+
+    monkeypatch.setattr("backend.broadcast_context.web_json", web_json)
+    context = asyncio.run(research(event))
+    science_source = next(
+        source for source in context["sources"] if source["kind"] == "science"
+    )
+    assert science_source["url"] == expected_url
+    assert any(
+        source["url"].startswith("https://en.wikipedia.org")
+        for source in context["sources"]
+    )
