@@ -270,3 +270,43 @@ def test_workstation_relay_forwards_own_summary_with_server_credential(monkeypat
     with pytest.raises(ValueError, match="服务端凭据"):
         asyncio.run(analysis.complete(messages, 512, "local"))
     assert len(calls) == 1
+
+
+def test_model_receives_precomputed_counts_not_unverified_daily_trends(client):
+    import json
+    from backend.analysis import summarize, build_messages
+
+    summary = summarize(7, "all")
+    summary["daily"] = [{"date": "2026-01-01", "count": 500}]
+    summary["magnitude_histogram"] = [
+        {"magnitude": 3.5, "count": 5},
+        {"magnitude": 4.0, "count": 7},
+        {"magnitude": 5.0, "count": 3},
+    ]
+    messages, bound, output = build_messages(summary, "分析目录")
+    facts = json.loads(messages[1]["content"])["statistics"]
+    assert "daily" not in facts and "magnitude_histogram" not in facts
+    assert "M≥4的记录数为10" in facts["distribution_facts"][0]
+    assert "M≥5的记录数为3" in facts["distribution_facts"][1]
+    assert "280" in messages[0]["content"] and bound + output < 8000
+    assert summary["daily"][0]["count"] == 500  # charts retain observed records
+
+
+def test_report_surfaces_truncation_and_actual_relay_output_limit(client, monkeypatch):
+    import backend.analysis as analysis
+    from backend.schemas import AnalysisInput
+
+    async def fake(*args, **kwargs):
+        return {
+            "choices": [
+                {"message": {"content": "## 目录质量"}, "finish_reason": "stop"}
+            ],
+            "usage": {"completion_tokens": 256},
+            "_seismicx_output_limit": 256,
+        }, "test"
+
+    monkeypatch.setattr(analysis, "complete", fake)
+    result = asyncio.run(analysis.analyze(AnalysisInput(use_llm=True)))
+    assert result["truncated"] is True
+    assert result["max_output_tokens"] == 256
+    assert result["total_budget"] == result["input_token_upper_bound"] + 256

@@ -792,7 +792,7 @@ async def relay_model(data: ModelRelayInput, request: Request):
     request.app.state.model_relay_busy += 1
     try:
         payload, model = await complete(messages, output, "local", allow_relay=False)
-        return {"payload": payload, "model": model}
+        return {"payload": payload, "model": model, "output_limit": output}
     except Exception as exc:
         raise HTTPException(502, "开发板本地模型暂不可用") from exc
     finally:

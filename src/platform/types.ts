@@ -111,4 +111,5 @@ export interface Analysis {
   text: string;
   model: string | null;
   total_budget?: number;
+  truncated?: boolean;
 }

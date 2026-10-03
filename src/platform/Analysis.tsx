@@ -300,6 +300,11 @@ export default function AnalysisPage() {
             {result?.total_budget && (
               <small>输入上限 + 输出预算：{result.total_budget} tokens</small>
             )}
+            {result?.truncated && (
+              <p role="status" className="analysis-progress">
+                报告达到输出上限，内容可能未完整。
+              </p>
+            )}
           </div>
         </div>
         <div className="analysis-caveats">
