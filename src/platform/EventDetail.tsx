@@ -90,12 +90,11 @@ export default function EventDetail({
                   )
                 : stations
             }
-            onPick={
-              admin
-                ? (station_id, time) =>
-                    setPick({ station_id, time, phase: "Pg" })
-                : undefined
-            }
+            editable={admin}
+            onChanged={async () => {
+              await load();
+              onChange();
+            }}
           />
           <section className="panel">
             <div className="panel-head">

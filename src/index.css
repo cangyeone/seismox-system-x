@@ -2061,7 +2061,7 @@ summary {
     padding-right: 16px;
   }
   .admin-fields input,
-.admin-fields select,
+  .admin-fields select,
   .admin-credentials input,
   .access-panel input {
     font-size: 16px;
@@ -2120,5 +2120,239 @@ summary {
   }
   .admin-section[data-group="system"] .wide-field {
     grid-column: span 2;
+  }
+}
+
+/* Waveform review keeps actual UTC and the visible sample window in sync. */
+.wave-time-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+.wave-time-navigation button {
+  font-size: 11px;
+  padding: 5px 9px;
+}
+.wave-time-navigation input {
+  flex: 1;
+  min-width: 100px;
+  accent-color: var(--teal);
+}
+.wave-time-navigation output {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.station-review-modal {
+  width: min(1120px, 96vw);
+  max-width: 1120px;
+  max-height: 94dvh;
+  overflow: auto;
+}
+.station-review-body {
+  padding: 14px 20px 20px;
+}
+.station-review-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+.station-review-toolbar label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.station-review-toolbar [role="status"] {
+  margin-left: auto;
+}
+.phase-selector {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 15px 0 8px;
+}
+.phase-selector button {
+  flex: 1;
+  min-width: 90px;
+  padding: 9px;
+}
+.phase-selector button[aria-pressed="true"],
+.review-station-picks button[aria-pressed="true"] {
+  background: #143c40;
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.phase-selector small {
+  font-size: 9px;
+  margin-left: 8px;
+  opacity: 0.7;
+}
+.review-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 8px 0;
+}
+.station-wave-chart {
+  background: #0c1620;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.station-wave-chart svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.station-wave-chart .wave-path {
+  stroke-width: 1;
+}
+.station-wave-chart .pick-label {
+  font-size: 12px;
+}
+.review-pick {
+  cursor: ew-resize;
+}
+@media (max-width: 600px) {
+  .station-wave-chart .axis-label,
+  .station-wave-chart .trace-label,
+  .station-wave-chart .pick-label {
+    font-size: 24px;
+  }
+}
+.review-pick.is-selected line {
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+.review-station-picks {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.review-station-picks button {
+  font-size: 11px;
+}
+.pick-editor {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.pick-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pick-editor input {
+  width: 230px;
+  max-width: 100%;
+}
+.pick-editor button {
+  font-size: 11px;
+}
+.analysis-run {
+  margin-top: 15px;
+}
+.analysis-progress {
+  color: var(--teal);
+  border-left: 2px solid var(--teal);
+  padding-left: 10px;
+}
+.analysis-text {
+  min-width: 0;
+  overflow: auto;
+  max-height: 720px;
+}
+.markdown-report {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.9;
+  color: #b5c9d7;
+}
+.markdown-report h1,
+.markdown-report h2,
+.markdown-report h3 {
+  font-size: 16px;
+  color: #e3eff6;
+  margin: 18px 0 8px;
+}
+.markdown-report h1:first-child,
+.markdown-report h2:first-child {
+  margin-top: 8px;
+}
+.analysis-text .markdown-report p {
+  white-space: normal;
+  margin: 8px 0;
+}
+.markdown-report ul,
+.markdown-report ol {
+  padding-left: 22px;
+  margin: 10px 0;
+}
+.markdown-report li {
+  margin: 5px 0;
+}
+.markdown-report a {
+  color: var(--teal);
+  text-decoration: underline;
+}
+.markdown-report pre {
+  overflow: auto;
+  padding: 12px;
+  background: #0a1620;
+  border-radius: 6px;
+}
+.markdown-report table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.markdown-report th,
+.markdown-report td {
+  padding: 8px;
+  white-space: normal;
+  border: 1px solid var(--border);
+}
+.markdown-report blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--teal);
+  margin: 10px 0;
+}
+@media (max-width: 600px) {
+  .station-review-body {
+    padding: 10px;
+  }
+  .station-review-modal > header h2 {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .phase-selector {
+    gap: 5px;
+  }
+  .phase-selector button {
+    min-width: 85px;
+  }
+  .pick-editor label {
+    width: 100%;
+  }
+  .pick-editor input {
+    width: 100%;
+  }
+  .wave-time-navigation output {
+    width: 100%;
+  }
+  .station-wave-chart svg {
+    min-height: 300px;
   }
 }

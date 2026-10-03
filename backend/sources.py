@@ -219,7 +219,7 @@ def fetch_waveform(station, start, end, directory=None, live=False):
     return path, stream
 
 
-def waveforms_view(station, start, end):
+def waveforms_view(station, start, end, max_points=1200):
     from obspy import Stream, read, UTCDateTime
 
     # Prefer data received by the collector, then use the FDSN archive.
@@ -230,7 +230,9 @@ def waveforms_view(station, start, end):
     stream = Stream()
     for item in files:
         if Path(item["path"]).exists():
-            stream += read(item["path"])
+            stream += read(
+                item["path"], starttime=UTCDateTime(start), endtime=UTCDateTime(end)
+            )
     if not stream:
         _, stream = fetch_waveform(station, start, end)
     stream.merge(method=1, fill_value=None)
@@ -238,7 +240,7 @@ def waveforms_view(station, start, end):
     output = []
     for trace in stream:
         data = np.ma.asarray(trace.data, dtype=float)
-        stride = max(1, math.ceil(len(data) / 1200))
+        stride = max(1, math.ceil(len(data) / max_points))
         points = []
         # Min/max envelope preserves impulsive arrivals; gaps remain null.
         for i in range(0, len(data), stride):
@@ -260,6 +262,7 @@ def waveforms_view(station, start, end):
                 "sample_rate": trace.stats.sampling_rate,
                 "npts": trace.stats.npts,
                 "units": "counts",
+                "sample_stride": stride,
                 "points": points,
             }
         )

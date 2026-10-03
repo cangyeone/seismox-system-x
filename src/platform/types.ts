@@ -85,6 +85,7 @@ export interface Wave {
     id: string;
     start: string;
     sample_rate: number;
+    sample_stride?: number;
     npts: number;
     units: string;
     points: [number, number | null, number | null][];

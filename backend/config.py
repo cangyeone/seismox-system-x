@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     catalog_poll_seconds: int = 30
     broadcast_ai_interval_seconds: int = 60
     broadcast_relay_url: str = ""
+    model_relay_key: str = (
+        ""  # Server-only credential; never part of public/admin config.
+    )
     broadcast_llm_provider: Literal["local", "cloud"] = "local"
     api_token: str = ""  # Deprecated, deliberately grants no access.
     llm_base_url: str = "http://localhost:11434/v1"

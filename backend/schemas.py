@@ -98,6 +98,28 @@ class AnalysisInput(BaseModel):
     source: str = Field(default="all", max_length=40)
 
 
+class ModelMessage(BaseModel):
+    role: Literal["system", "user"]
+    content: str = Field(max_length=7900)
+
+
+class ModelRelayInput(BaseModel):
+    messages: list[ModelMessage] = Field(min_length=2, max_length=2)
+    output: int = Field(ge=1, le=1400)
+
+    @model_validator(mode="after")
+    def budget(self):
+        if [m.role for m in self.messages] != ["system", "user"]:
+            raise ValueError("需要一个系统消息和一个用户消息")
+        if (
+            sum(len(m.content.encode("utf-8")) + 32 for m in self.messages)
+            + self.output
+            >= 7900
+        ):
+            raise ValueError("模型请求超过上下文预算")
+        return self
+
+
 class LocationInput(BaseModel):
     vp: float = Field(default=6.2, ge=3, le=9)
     vs: float = Field(default=3.5, ge=1.5, le=5)

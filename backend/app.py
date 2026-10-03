@@ -21,6 +21,7 @@ from .schemas import (
     AnalysisInput,
     LocationInput,
     MagnitudeInput,
+    ModelRelayInput,
 )
 from .worker import enqueue
 
@@ -51,10 +52,14 @@ async def lifespan(app):
     from .broadcast import BroadcastService
     from .broadcast_feeds import run_feeds
     from .map_tiles import TileCache
+    from .catalog_reports import CatalogReports
 
     app.state.map_tiles = TileCache(settings.data_dir / "map-tiles")
     app.state.broadcast = BroadcastService()
     app.state.broadcast.start()
+    app.state.catalog_reports = CatalogReports()
+    app.state.catalog_reports.start()
+    app.state.model_relay_busy = 0
     tasks = (
         [asyncio.create_task(periodic()), asyncio.create_task(run_feeds())]
         if settings.auto_sync
@@ -65,6 +70,7 @@ async def lifespan(app):
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await app.state.broadcast.stop()
+    await app.state.catalog_reports.stop()
     await app.state.map_tiles.close()
 
 
@@ -89,6 +95,14 @@ async def authenticate(request: Request, call_next):
     from .auth import identity, same_origin
 
     path, method = request.url.path, request.method
+    relay = path == "/api/internal/llm" and method == "POST"
+    if relay and (
+        not settings.model_relay_key
+        or not secrets.compare_digest(
+            request.headers.get("x-seismicx-relay", ""), settings.model_relay_key
+        )
+    ):
+        return JSONResponse({"detail": "服务端模型转发认证失败"}, status_code=401)
     request.state.admin = (
         await asyncio.to_thread(identity, request) if path.startswith("/api/") else None
     )
@@ -103,13 +117,15 @@ async def authenticate(request: Request, call_next):
             "/api/stream",
             "/api/auth/session",
             "/api/broadcast/feed",
+            "/api/analysis/report",
         }
         or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
         or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
         or re.fullmatch(r"/api/map/tiles/[^/]+/-?\d+/-?\d+/-?\d+", path)
     )
     public_post = method == "POST" and (
-        path in {"/api/auth/login", "/api/analysis"}
+        path in {"/api/auth/login", "/api/analysis", "/api/analysis/report"}
+        or relay
         or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
     )
     if (
@@ -529,7 +545,11 @@ def event_detail(eid: str, request: Request):
             )[0]
             / 1000
         )
-    event["stations"] = sorted(nearby, key=lambda s: s["distance_km"])[:32]
+    ordered = sorted(nearby, key=lambda s: s["distance_km"])
+    picked = {p["station_id"] for p in event["picks"]}
+    event["stations"] = [
+        s for i, s in enumerate(ordered) if i < 32 or s["id"] in picked
+    ]
     return event
 
 
@@ -621,7 +641,9 @@ def remove_pick(
 
 
 @app.get("/api/waveforms/{sid}")
-def waveform(sid: str, start: str, end: str):
+def waveform(
+    sid: str, start: str, end: str, points: int = Query(1200, ge=400, le=6000)
+):
     from .sources import waveforms_view
 
     station = one("SELECT * FROM stations WHERE id=?", (sid,))
@@ -629,7 +651,7 @@ def waveform(sid: str, start: str, end: str):
         raise HTTPException(404, "台站不存在")
     window = WindowInput(start=start, end=end, station_ids=[sid])
     try:
-        return waveforms_view(station, window.start, window.end)
+        return waveforms_view(station, window.start, window.end, points)
     except Exception as exc:
         raise HTTPException(502, "该时段真实波形暂不可用，请稍后重试") from exc
 
@@ -742,6 +764,39 @@ async def analysis(data: AnalysisInput, request: Request):
         raise
     except Exception as exc:
         raise HTTPException(502, "模型服务不可用；统计分析仍可使用。") from exc
+
+
+@app.get("/api/analysis/report")
+@app.post("/api/analysis/report")
+async def catalog_report(request: Request, days: int = 7, source: str = "all"):
+    from .catalog_reports import REPORT_DAYS, REPORT_SOURCES
+
+    if days not in REPORT_DAYS or source not in REPORT_SOURCES:
+        raise HTTPException(422, "请选择有效的目录时间窗和来源")
+    return request.app.state.catalog_reports.get(days, source, request.method == "POST")
+
+
+@app.post("/api/internal/llm")
+async def relay_model(data: ModelRelayInput, request: Request):
+    from .analysis import complete
+
+    if not settings.edge_enabled:
+        raise HTTPException(503, "当前服务不是边缘模型处理端")
+    if request.app.state.model_relay_busy >= 2:
+        raise HTTPException(429, "模型转发任务已满")
+    messages = [m.model_dump() for m in data.messages]
+    bound = sum(len(m["content"].encode("utf-8")) + 32 for m in messages)
+    output = min(data.output, settings.llm_output_tokens, 1400)
+    if bound + output >= min(7900, settings.llm_context_tokens):
+        raise HTTPException(422, "模型请求超过处理端预算")
+    request.app.state.model_relay_busy += 1
+    try:
+        payload, model = await complete(messages, output, "local", allow_relay=False)
+        return {"payload": payload, "model": model}
+    except Exception as exc:
+        raise HTTPException(502, "开发板本地模型暂不可用") from exc
+    finally:
+        request.app.state.model_relay_busy -= 1
 
 
 @app.get("/api/stream")
