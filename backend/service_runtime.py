@@ -11,6 +11,23 @@ from .liveness import beat
 
 
 @contextmanager
+def capture_write_lock(*, cleanup=False):
+    """Concurrent writers may append separate files; cleanup never races an append."""
+    with (settings.data_dir / "capture-write.lock").open("a") as handle:
+        try:
+            fcntl.flock(
+                handle, (fcntl.LOCK_EX | fcntl.LOCK_NB) if cleanup else fcntl.LOCK_SH
+            )
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+@contextmanager
 def service_lock(name):
     with (settings.data_dir / (name + ".lock")).open("a") as handle:
         try:

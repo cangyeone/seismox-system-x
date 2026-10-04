@@ -82,6 +82,23 @@ def metrics():
                 "dead_letters",
                 con.execute("SELECT count(*) FROM message_failures").fetchone()[0],
             )
+            from .adapters.database import dialect
+
+            stamp = dialect(con).clock(con)
+            gauge(
+                "worker_leases_active",
+                con.execute(
+                    "SELECT count(*) FROM job_claims c JOIN jobs j ON j.id=c.job_id WHERE j.status='running' AND c.expires_at>?",
+                    (stamp,),
+                ).fetchone()[0],
+            )
+            gauge(
+                "worker_leases_expired",
+                con.execute(
+                    "SELECT count(*) FROM job_claims c JOIN jobs j ON j.id=c.job_id WHERE j.status='running' AND c.expires_at<=?",
+                    (stamp,),
+                ).fetchone()[0],
+            )
             row = con.execute(
                 "SELECT value FROM state WHERE key=?", ("edge",)
             ).fetchone()
@@ -142,6 +159,25 @@ def metrics():
                     {"store": label},
                 )
                 if label == "capture":
+                    if settings.backfill_enabled:
+                        for value in con.execute(
+                            "SELECT status,count(*) AS n,MIN(created_at) AS oldest,SUM(until_time-since_time) AS seconds FROM capture_gaps GROUP BY status"
+                        ):
+                            gauge(
+                                "backfill_jobs", value["n"], {"status": value["status"]}
+                            )
+                            if value["status"] in ("queued", "retry", "running"):
+                                gauge(
+                                    "backfill_oldest_seconds",
+                                    max(0, time.time() - value["oldest"]),
+                                    {"status": value["status"]},
+                                )
+                        gauge(
+                            "backfill_unrecoverable_seconds",
+                            con.execute(
+                                "SELECT coalesce(sum(unrecoverable_seconds),0) FROM capture_channels"
+                            ).fetchone()[0],
+                        )
                     stale = 0
                     for station in con.execute(
                         "SELECT id,last_received FROM stations WHERE enabled=1"
@@ -175,22 +211,31 @@ def metrics():
         except (OSError, ValueError):
             gauge(key + "_last_success_timestamp", 0)
             gauge(key + "_successful", 0)
-    try:
-        with httpx.Client(timeout=2, trust_env=False) as client:
-            reply = client.get("http://127.0.0.1:8222/jsz?streams=true&consumers=true")
-            reply.raise_for_status()
-            data = reply.json()
-        gauge("nats_up", 1)
-        for account in data.get("account_details", []):
-            for stream in account.get("stream_detail", []):
-                for consumer in stream.get("consumer_detail", []):
-                    labels = {"consumer": consumer["name"]}
-                    gauge("consumer_pending", consumer.get("num_pending", 0), labels)
-                    gauge(
-                        "consumer_unacked", consumer.get("num_ack_pending", 0), labels
-                    )
-    except Exception:
-        gauge("nats_up", 0)
+    from .message_bus import backend_name
+
+    if backend_name() == "jetstream":
+        try:
+            with httpx.Client(timeout=2, trust_env=False) as client:
+                reply = client.get(
+                    "http://127.0.0.1:8222/jsz?streams=true&consumers=true"
+                )
+                reply.raise_for_status()
+                data = reply.json()
+            gauge("nats_up", 1)
+            for account in data.get("account_details", []):
+                for stream in account.get("stream_detail", []):
+                    for consumer in stream.get("consumer_detail", []):
+                        labels = {"consumer": consumer["name"]}
+                        gauge(
+                            "consumer_pending", consumer.get("num_pending", 0), labels
+                        )
+                        gauge(
+                            "consumer_unacked",
+                            consumer.get("num_ack_pending", 0),
+                            labels,
+                        )
+        except Exception:
+            gauge("nats_up", 0)
     try:
         recovery = json.loads((settings.data_dir / "watchdog-state.json").read_text())
         for name, value in recovery.get("services", {}).items():

@@ -15,6 +15,23 @@ class Settings(BaseSettings):
     database_url: str = ""  # Secret DSN; never returned by APIs.
     database_pool_size: int = Field(default=4, ge=1, le=16)
     capture_spool: bool = False
+    backfill_enabled: bool = False
+    backfill_delay_seconds: int = Field(default=180, ge=30, le=3600)
+    backfill_lookback_hours: int = Field(default=6, ge=1, le=168)
+    backfill_window_seconds: int = Field(default=300, ge=10, le=600)
+    backfill_queue_capacity: int = Field(default=20000, ge=10, le=200000)
+    backfill_max_attempts: int = Field(default=8, ge=1, le=20)
+    backfill_request_interval_seconds: float = Field(default=2, ge=1, le=60)
+    queue_backend: Literal["auto", "local", "jetstream"] = "auto"
+    node_id: str = "primary"
+    object_backend: Literal["local", "s3"] = "local"
+    object_root: Path | None = None
+    object_bucket: str = ""
+    object_endpoint: str = ""
+    object_region: str = "us-east-1"
+    worker_id: str = ""
+    worker_lease_seconds: int = Field(default=90, ge=30, le=600)
+    worker_max_attempts: int = Field(default=3, ge=1, le=10)
     nats_url: str = ""  # Server-side URL; token supplied separately.
     nats_token: str = ""
     metrics_port: int = Field(default=9108, ge=1024, le=65535)

@@ -1,0 +1,2 @@
+# Optional S3-compatible adapter. Credentials use the standard AWS credential chain.
+boto3==1.43.108

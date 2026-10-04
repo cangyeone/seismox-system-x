@@ -26,6 +26,11 @@ def init_db():
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
         db.executescript(schema)
+        # Adopt legacy outbox evidence after an additive upgrade. Pins are removed
+        # by FK cascade only after the original outbox receives its durable receipt.
+        db.execute("""INSERT INTO capture_file_pins(message_id,path)
+            SELECT o.id,s.key FROM outbox o,json_each(o.payload,'$.payload.segments') s
+            WHERE o.subject='seismicx.waveform.ready' ON CONFLICT DO NOTHING""")
 
 
 def rows(sql, params=()):

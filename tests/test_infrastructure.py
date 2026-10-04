@@ -291,7 +291,9 @@ def test_real_jetstream_ack_redelivery_and_broker_restart(database, monkeypatch)
             stream=STREAM,
             config=ConsumerConfig(ack_policy=AckPolicy.EXPLICIT, ack_wait=0.3),
         )
-        sent, errors = await publish_round(js)
+        from backend.adapters.jetstream import JetStreamBus
+
+        sent, errors = await publish_round(JetStreamBus(nc, js))
         assert sent == 1 and not errors
         message = (await sub.fetch(1, timeout=2))[0]
         process("association", message.data)  # crash before ack
@@ -366,3 +368,62 @@ def test_dead_letter_quarantine_and_explicit_replay(database):
     assert len(pending(db)) == 1
     assert not rows("SELECT * FROM message_failures")
     assert len(rows("SELECT * FROM audit WHERE entity='message'")) == 1
+
+
+def test_postgres_worker_leases_allow_competition_without_stealing(database):
+    from concurrent.futures import ThreadPoolExecutor
+    from backend import db
+    from backend.jobs import enqueue_in_transaction
+    from backend.job_leases import claim_next, fence, LeaseLost
+
+    with db.connect() as con:
+        for i in range(24):
+            enqueue_in_transaction(con, "detect", {}, f"parallel-{i}")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(claim_next, [f"node-{i}" for i in range(24)]))
+    assert len({r[0]["id"] for r in results}) == 24
+    assert claim_next("late-node") is None
+    job, old = results[0]
+    with db.connect() as con:
+        con.execute("UPDATE job_claims SET expires_at=0 WHERE job_id=?", (job["id"],))
+    _, current = claim_next("replacement-node")
+    with pytest.raises(LeaseLost), db.connect() as con:
+        fence(con, old)
+    with db.connect() as con:
+        fence(con, current)
+    assert len(db.rows("SELECT id FROM jobs WHERE status='running'")) == 24
+
+
+def test_sqlite_to_postgres_preserves_new_contract_state(database, monkeypatch):
+    from backend import db
+    from backend.auth import init_auth
+    from deploy.infra.migrate import migrate
+
+    source = database / "sqlite-source"
+    source.mkdir()
+    target_url = settings.database_url
+    with monkeypatch.context() as local:
+        local.setattr(settings, "database_url", "")
+        local.setattr(settings, "data_dir", source)
+        local.setattr(settings, "queue_backend", "local")
+        db.init_db()
+        init_auth()
+        with db.connect() as con:
+            con.execute(
+                "INSERT INTO events(id,origin_time,latitude,longitude,depth_km,source,updated_at) VALUES ('migration-event','2026-10-04T00:00:00Z',0,0,1,'test','now')"
+            )
+            con.execute(
+                "INSERT INTO jobs(id,kind,payload,created_at,updated_at) VALUES ('migration-job','detect','{}','now','now')"
+            )
+            con.execute(
+                "INSERT INTO job_claims VALUES ('migration-job','node','token',0,1,0)"
+            )
+            con.execute(
+                "INSERT INTO job_artifacts VALUES ('migration-job','token','sxobj:///sha256/ab/fixture','now')"
+            )
+    assert settings.database_url == target_url
+    report = migrate(source / "seismicx.sqlite3")
+    assert report["ok"]
+    assert report["tables"]["job_artifacts"]["rows"] == 1
+    assert report["tables"]["outbox"]["rows"] == 1
+    assert db.one("SELECT owner FROM job_claims")["owner"] == "node"

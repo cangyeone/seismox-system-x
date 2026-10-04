@@ -6,6 +6,7 @@ from .policy import access_for
 
 # Keyed by handler, so multiple verbs still share the same domain contract.
 DESCRIPTIONS = {
+    "pipeline_status": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
     "monitoring": "管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。",
     "health": "进程存活：status/time/version；公网网关另返回 module=display。不能代表数据新鲜度。",
     "readiness": "数据库可读：status=ready,time；失败为 503。外部数据源和模型不可用不阻止就绪。",

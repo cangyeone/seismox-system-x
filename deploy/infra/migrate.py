@@ -34,6 +34,7 @@ TABLES = (
     "admin_sessions",
     "login_failures",
 )
+OPTIONAL_TABLES = ("outbox", "inbox", "message_failures", "job_claims", "job_artifacts")
 
 
 def fingerprint(rows):
@@ -63,7 +64,11 @@ def migrate(source):
         new.execute("SELECT set_config('statement_timeout','0',true)")
         # No message flood from historical migration: baseline notices retain their prior IDs.
         new.execute("ALTER TABLE events DISABLE TRIGGER event_outbox")
-        for table in TABLES:
+        available = {
+            r[0]
+            for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in (*TABLES, *(t for t in OPTIONAL_TABLES if t in available)):
             if new.execute(f"SELECT count(*) FROM {table}").fetchone()[0]:
                 raise RuntimeError("Destination must be empty: " + table)
             found = old.execute(f"SELECT * FROM {table}").fetchall()
@@ -95,7 +100,22 @@ def capture(source):
         local() as new,
     ):
         old.row_factory = sqlite3.Row
-        for table in ["stations", "waveform_files", "archive_offsets", "state"]:
+        available = {
+            r[0]
+            for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in [
+            "stations",
+            "waveform_files",
+            "archive_offsets",
+            "state",
+            "capture_channels",
+            "capture_gaps",
+            "outbox",
+            "capture_file_pins",
+        ]:
+            if table not in available:
+                continue
             if new.execute(f"SELECT count(*) FROM {table}").fetchone()[0]:
                 raise RuntimeError("Capture store must be empty")
             rows = old.execute(f"SELECT * FROM {table}").fetchall()
@@ -105,6 +125,11 @@ def capture(source):
                     for r in rows
                     if r["key"].startswith(("collector", "seedlink-cursor:"))
                 ]
+            elif table == "outbox":
+                rows = [r for r in rows if r["subject"] == "seismicx.waveform.ready"]
+            elif table == "capture_file_pins":
+                message_ids = {r[0] for r in new.execute("SELECT id FROM outbox")}
+                rows = [r for r in rows if r["message_id"] in message_ids]
             if rows:
                 new.executemany(
                     f"INSERT INTO {table} VALUES ({','.join('?' for _ in rows[0])})",
@@ -117,10 +142,15 @@ if __name__ == "__main__":
     p.add_argument("source", type=Path)
     p.add_argument("--report", type=Path, required=True)
     p.add_argument("--capture", action="store_true")
+    p.add_argument(
+        "--capture-source",
+        type=Path,
+        help="Consistent capture.sqlite3 snapshot when acquisition already has a separate spool",
+    )
     a = p.parse_args()
     report = migrate(a.source)
-    if a.capture:
-        capture(a.source)
+    if a.capture or a.capture_source:
+        capture(a.capture_source or a.source)
     a.report.write_text(json.dumps(report, ensure_ascii=False, indent=2))
     a.report.chmod(0o600)
     print(

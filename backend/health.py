@@ -4,6 +4,7 @@ import shutil
 import time
 from .liveness import read, expired
 from .config import settings
+from .message_bus import enabled as message_bus_enabled
 from .db import one, rows, state, now
 
 
@@ -27,7 +28,7 @@ def snapshot():
         "feeds",
         "storage",
     ]
-    if settings.nats_url:
+    if message_bus_enabled():
         names.extend(
             [
                 "bus-publish",
@@ -39,6 +40,8 @@ def snapshot():
         )
     if settings.edge_enabled:
         names.append("edge")
+    if settings.backfill_enabled:
+        names.append("backfill")
     for optional in ("watchdog", "guardian"):
         if read(optional):
             names.append(optional)

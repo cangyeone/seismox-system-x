@@ -46,6 +46,17 @@ def prepare(root):
         "PGDATABASE": "seismicx",
     }
     try:
+        from dotenv import dotenv_values
+
+        application = dotenv_values(root / "app/.env")
+        object_root = application.get("SEISMICX_OBJECT_ROOT")
+        if application.get("SEISMICX_OBJECT_BACKEND", "local") != "local" or (
+            object_root
+            and Path(object_root).resolve() != (root / "runtime/objects").resolve()
+        ):
+            raise RuntimeError(
+                "External object storage requires an independent, verified object backup policy; local snapshot cannot claim to cover it"
+            )
         # Cleanup modules take the same OS lock. Acquisition can continue appending.
         with (root / "runtime/backup.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -108,7 +119,7 @@ def prepare(root):
                     "HEAD",
                 ]
             )
-            for base in ["waveforms", "runs", "edge-runs"]:
+            for base in ["waveforms", "runs", "edge-runs", "objects"]:
                 source = root / "runtime" / base
                 if not source.exists():
                     continue
@@ -118,7 +129,7 @@ def prepare(root):
                     relative = path.relative_to(root / "runtime")
                     target = folder / "runtime" / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    if ".mseed" in path.name:
+                    if ".mseed" in path.name or base == "objects":
                         os.link(path, target)
                     else:
                         shutil.copy2(path, target)

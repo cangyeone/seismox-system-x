@@ -9,24 +9,14 @@ import asyncio
 import hashlib
 import json
 import time
-from pathlib import Path
-import nats
-from nats.js.api import (
-    StreamConfig,
-    ConsumerConfig,
-    AckPolicy,
-    StorageType,
-    DiscardPolicy,
-    RetentionPolicy,
-)
-from nats.errors import TimeoutError as NatsTimeout
-from nats.js.errors import NotFoundError
 from .config import settings
 from . import db, capture_store
 from .liveness import beat
 from .service_runtime import service_lock
 
-STREAM = "SEISMICX"
+from .adapters.jetstream import STREAM as STREAM, session as session
+from .message_bus import open_bus, enabled
+
 SUBJECTS = {
     "waveforms": "seismicx.waveform.ready",
     "association": "seismicx.picks.completed",
@@ -34,39 +24,9 @@ SUBJECTS = {
 }
 
 
-def status(name, **values):
+def status(name, ttl=30, **values):
     # Database-independent status so outages are visible and cannot kill acquisition.
-    beat(name, ttl=30, **values)
-
-
-async def session():
-    nc = await nats.connect(
-        settings.nats_url,
-        token=settings.nats_token or None,
-        connect_timeout=2,
-        reconnect_time_wait=1,
-        max_reconnect_attempts=10,
-        pending_size=4 * 1024 * 1024,
-    )
-    js = nc.jetstream(timeout=3)
-    try:
-        await js.stream_info(STREAM)
-    except NotFoundError:
-        await js.add_stream(
-            config=StreamConfig(
-                name=STREAM,
-                subjects=["seismicx.>"],
-                storage=StorageType.FILE,
-                max_bytes=1024**3,
-                max_age=7 * 86400,
-                max_msg_size=262144,
-                discard=DiscardPolicy.NEW,
-                retention=RetentionPolicy.WORK_QUEUE,
-                duplicate_window=120,
-                num_replicas=1,
-            )
-        )
-    return nc, js
+    beat(name, ttl=ttl, **values)
 
 
 def pending(store):
@@ -87,10 +47,20 @@ async def publish_round(js):
     for store in [capture_store, db] if settings.capture_spool else [db]:
         try:
             for row in await asyncio.to_thread(pending, store):
+                status("bus-publish", ttl=180, connected=True, phase="publishing")
+                body = row["payload"]
+                if row["subject"] == SUBJECTS["waveforms"]:
+                    from .storage_refs import relay_waveform
+
+                    envelope = json.loads(body)
+                    envelope["payload"] = await asyncio.to_thread(
+                        relay_waveform, envelope["payload"]
+                    )
+                    body = json.dumps(envelope, separators=(",", ":"))
                 await js.publish(
                     row["subject"],
-                    row["payload"].encode(),
-                    headers={"Nats-Msg-Id": row["id"]},
+                    body.encode(),
+                    message_id=row["id"],
                 )
                 await asyncio.to_thread(mark_published, store, row["id"])
                 count += 1
@@ -99,24 +69,32 @@ async def publish_round(js):
     return count, errors
 
 
-def consume_wave(con, payload):
+def validate_wave(payload):
+    from .storage_refs import read_bytes, local_path
+
     for name, segment in payload["segments"].items():
-        path = Path(name).resolve()
-        if not path.is_relative_to((settings.data_dir / "waveforms").resolve()):
+        if not name.startswith(("sxcap://", "sxobj:///")) and not local_path(
+            name
+        ).is_relative_to((settings.data_dir / "waveforms").resolve()):
             raise ValueError("Waveform reference outside capture storage")
-        with path.open("rb") as stream:
-            stream.seek(segment["offset"])
-            data = stream.read(segment["length"])
+        data = read_bytes(name, segment["offset"], segment["length"])
         if (
             len(data) != segment["length"]
             or hashlib.sha256(data).hexdigest() != segment["sha256"]
         ):
             raise ValueError("Waveform segment checksum mismatch")
+    if any(row[0] not in payload["segments"] for row in payload["indexes"]):
+        raise ValueError("Waveform index has no verified segment")
+
+
+def consume_wave(con, payload):
     con.executemany(
         """INSERT INTO waveform_files VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE
         SET start=LEAST(waveform_files.start,excluded.start),end=GREATEST(waveform_files.end,excluded.end)""",
         payload["indexes"],
     )
+    if payload.get("repair"):
+        return  # Historical samples must never make a disconnected live station look fresh.
     con.executemany(
         """UPDATE stations SET last_sample=CASE WHEN last_sample IS NULL OR last_sample<?
         THEN ? ELSE last_sample END,last_received=CASE WHEN last_received IS NULL OR last_received<? THEN ? ELSE last_received END,error=NULL WHERE id=?""",
@@ -143,8 +121,14 @@ def process(lane, body):
     ):
         raise ValueError("Unsupported event envelope")
     mid = envelope["id"]
+    if lane == "waveforms" and not db.one(
+        "SELECT 1 FROM inbox WHERE consumer=? AND message_id=?", (lane, mid)
+    ):
+        validate_wave(
+            envelope["payload"]
+        )  # Object I/O must not hold a SQL transaction open.
     with db.connect(timeout=10) as con:
-        db.transaction_lock(con, "inbox:" + lane)
+        db.transaction_lock(con, "inbox:" + lane + ":" + mid)
         if not con.execute(
             "SELECT 1 FROM inbox WHERE consumer=? AND message_id=?", (lane, mid)
         ).fetchone():
@@ -170,7 +154,12 @@ def process(lane, body):
         from .broadcast_feed_store import observe_events
 
         observe_events()  # Unique event IDs make repeated notice reconciliation safe.
-    if lane == "waveforms" and settings.capture_spool:
+    if (
+        lane == "waveforms"
+        and settings.capture_spool
+        and envelope["payload"].get("capture_node", settings.node_id)
+        == settings.node_id
+    ):
         with capture_store.connect() as con:
             con.execute("DELETE FROM outbox WHERE id=?", (mid,))
     return mid
@@ -202,61 +191,54 @@ def dead_letter(lane, message, error, attempts):
 
 
 async def consume_loop(lane):
-    name = "bus_" + lane
+    name = "bus-" + lane
     while True:
-        nc = None
+        transport = None
         try:
-            nc, js = await session()
-            durable = lane + "-v1"
-            sub = await js.pull_subscribe(
-                SUBJECTS[lane],
-                durable=durable,
-                stream=STREAM,
-                config=ConsumerConfig(
-                    durable_name=durable,
-                    ack_policy=AckPolicy.EXPLICIT,
-                    ack_wait=60,
-                    max_deliver=-1,
-                    max_ack_pending=16,
-                    filter_subject=SUBJECTS[lane],
-                ),
-            )
+            transport = await open_bus()
             while True:
-                status(name.replace("_", "-"), connected=nc.is_connected)
-                try:
-                    messages = await sub.fetch(1, timeout=1)
-                except NatsTimeout:
+                status(name, connected=transport.connected)
+                message = await transport.receive(SUBJECTS[lane], lane + "-v1")
+                if message is None:
                     continue
-                for message in messages:
+                try:
+                    status(name, ttl=180, connected=True, phase="applying")
+                    applying = asyncio.create_task(
+                        asyncio.to_thread(process, lane, message.data)
+                    )
+                    # Broker visibility leases and process progress are different:
+                    # extending delivery never refreshes the watchdog's work deadline.
                     try:
-                        await asyncio.to_thread(process, lane, message.data)
-                        await message.ack_sync(timeout=3)
-                    except Exception as exc:
-                        attempts = message.metadata.num_delivered
-                        # Infrastructure failures always retry. Domain poison goes to a durable DLQ.
-                        if (
-                            isinstance(exc, (ValueError, KeyError, TypeError))
-                            and attempts >= 8
-                        ):
-                            await asyncio.to_thread(
-                                dead_letter, lane, message.data, exc, attempts
-                            )
-                            await message.term()
-                        else:
-                            await message.nak(delay=min(30, 2 ** min(attempts, 5)))
-                        status(
-                            name.replace("_", "-"),
-                            connected=True,
-                            error=type(exc).__name__,
+                        while not applying.done():
+                            finished, _ = await asyncio.wait([applying], timeout=15)
+                            if not finished:
+                                await message.extend()
+                    finally:
+                        # Retrieve the domain result even if transport renewal fails;
+                        # do not accumulate abandoned database-writing threads.
+                        await asyncio.shield(applying)
+                    await message.ack()
+                except Exception as exc:
+                    attempts = message.attempts
+                    if (
+                        isinstance(exc, (ValueError, KeyError, TypeError))
+                        and attempts >= 8
+                    ):
+                        await asyncio.to_thread(
+                            dead_letter, lane, message.data, exc, attempts
                         )
+                        await message.discard()
+                    else:
+                        await message.retry(min(30, 2 ** min(attempts, 5)))
+                    status(name, connected=True, error=type(exc).__name__)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            status(name.replace("_", "-"), connected=False, error=type(exc).__name__)
+            status(name, connected=False, error=type(exc).__name__)
             await asyncio.sleep(2)
         finally:
-            if nc:
-                await nc.close()
+            if transport:
+                await transport.close()
 
 
 def housekeeping():
@@ -265,6 +247,19 @@ def housekeeping():
     cutoff = time.time() - 300
     with capture_store.connect() as con:
         if settings.capture_spool:
+            candidates = con.execute(
+                "SELECT id FROM outbox WHERE published_at IS NOT NULL ORDER BY published_at LIMIT 1000"
+            ).fetchall()
+            if candidates:
+                marks = ",".join("?" for _ in candidates)
+                acknowledged = db.rows(
+                    f"SELECT message_id FROM inbox WHERE consumer='waveforms' AND message_id IN ({marks})",
+                    [r[0] for r in candidates],
+                )
+                con.executemany(
+                    "DELETE FROM outbox WHERE id=?",
+                    [(r["message_id"],) for r in acknowledged],
+                )
             con.execute(
                 "UPDATE outbox SET published_at=NULL WHERE quarantined=0 AND published_at IS NOT NULL AND sx_epoch(published_at)<?",
                 (cutoff,),
@@ -291,12 +286,12 @@ def housekeeping():
 
 async def publish_loop():
     while True:
-        nc = None
+        transport = None
         try:
-            nc, js = await session()
+            transport = await open_bus()
             synced = 0
             while True:
-                sent, errors = await publish_round(js)
+                sent, errors = await publish_round(transport)
                 if time.monotonic() - synced > 10:
                     try:
                         if settings.capture_spool:
@@ -307,7 +302,7 @@ async def publish_loop():
                     synced = time.monotonic()
                 status(
                     "bus-publish",
-                    connected=nc.is_connected,
+                    connected=transport.connected,
                     sent=sent,
                     error=",".join(errors) or None,
                 )
@@ -318,8 +313,8 @@ async def publish_loop():
             status("bus-publish", connected=False, error=type(exc).__name__)
             await asyncio.sleep(2)
         finally:
-            if nc:
-                await nc.close()
+            if transport:
+                await transport.close()
 
 
 def main():
@@ -327,8 +322,8 @@ def main():
     parser.add_argument("--role", choices=["publish", *SUBJECTS], required=True)
     args = parser.parse_args()
     name = "bus-" + args.role
-    if not settings.nats_url:
-        raise SystemExit("NATS URL required for bus services")
+    if not enabled():
+        raise SystemExit("Configure a durable message transport for bus services")
     capture_store.init_db()
     with service_lock(name):
         asyncio.run(

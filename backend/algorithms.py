@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from .config import settings
-from .db import connect, rows, one, now, audit
+from .db import connect, rows, one, now, audit, transaction_lock
+from .job_leases import fence, workdir
 from .sources import fetch_waveform
 
 from .algorithm_contract import (
@@ -98,7 +99,7 @@ def velocity_file(work, data):
 
 def detect(job_id, data, progress):
     data = task_config(data)
-    work = settings.data_dir / "runs" / job_id
+    work = workdir(job_id)
     wave_dir = work / "waveforms"
     wave_dir.mkdir(parents=True, exist_ok=True)
     stations = [
@@ -149,9 +150,16 @@ def detect(job_id, data, progress):
         import shutil
 
         selected = set(data["station_ids"])
+        from .storage_refs import unpack_picks
+
+        input_picks = (
+            unpack_picks(data["_input_bundle"], wave_dir)
+            if data.get("_input_bundle")
+            else read_csv(data["_precomputed_picks"])
+        )
         picks = [
             p
-            for p in read_csv(data["_precomputed_picks"])
+            for p in input_picks
             if f"{p['network']}.{p['station']}.{p['location']}" in selected
         ]
         for pick in picks:
@@ -303,8 +311,32 @@ def detect(job_id, data, progress):
     located = read_csv(work / "located.csv")
     associated_picks = read_csv(work / "associated-picks.csv")
     lookup = {e["event_id"]: e for e in associated}
+    from .storage_refs import put_file
+
+    waveform_objects = {
+        path: put_file(path) for path in {p["waveform_path"] for p in associated_picks}
+    }
     ids = []
     with connect() as db:
+        fence(db)
+        transaction_lock(db, "catalog:scientific-dedup")
+        from obspy import read
+
+        for path, reference in waveform_objects.items():
+            traces = read(path, headonly=True)
+            matching = next(p for p in associated_picks if p["waveform_path"] == path)
+            sid = f"{matching['network']}.{matching['station']}.{matching['location']}"
+            db.execute(
+                "INSERT INTO waveform_files VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO NOTHING",
+                (
+                    reference,
+                    sid,
+                    str(min(t.stats.starttime for t in traces)),
+                    str(max(t.stats.endtime for t in traces)),
+                    "scientific-evidence",
+                    now(),
+                ),
+            )
         for event in located:
             original_id = event["event_id"]
             # Repeat the same window without duplicating detections.
@@ -410,7 +442,7 @@ def detect(job_id, data, progress):
                             pick["time"],
                             number(pick.get("score")),
                             pick["picker"],
-                            pick["waveform_path"],
+                            waveform_objects[pick["waveform_path"]],
                         ),
                     )
             ids.append(eid)
@@ -432,7 +464,7 @@ def relocate(job_id, data, progress):
         or len({p["station_id"] for p in picks}) < 3
     ):
         raise ValueError("定位至少需要 4 个震相和 3 个不同台站")
-    work = settings.data_dir / "runs" / job_id
+    work = workdir(job_id)
     work.mkdir(parents=True, exist_ok=True)
     stations = [
         one("SELECT * FROM stations WHERE id=?", (sid,))
@@ -489,6 +521,7 @@ def relocate(job_id, data, progress):
         raise ValueError("定位未产生有效结果")
     result = result[0]
     with connect() as db:
+        fence(db)
         current = dict(
             db.execute("SELECT * FROM events WHERE id=?", (event["id"],)).fetchone()
         )
@@ -538,9 +571,9 @@ def relocate(job_id, data, progress):
             ],
         )
         updated["provenance"] = json.dumps(provenance, ensure_ascii=False)
-        db.execute(
+        changed = db.execute(
             """UPDATE events SET origin_time=?,latitude=?,longitude=?,depth_km=?,rms=?,status='candidate',
-            method=?,velocity_model=?,version=version+1,updated_at=?,azimuth_gap=?,provenance=? WHERE id=?""",
+            method=?,velocity_model=?,version=version+1,updated_at=?,azimuth_gap=?,provenance=? WHERE id=? AND version=?""",
             (
                 updated["origin_time"],
                 updated["latitude"],
@@ -553,8 +586,11 @@ def relocate(job_id, data, progress):
                 updated["azimuth_gap"],
                 updated["provenance"],
                 event["id"],
+                current["version"],
             ),
-        )
+        ).rowcount
+        if changed != 1:
+            raise ValueError("计算期间事件或震相已被修改，请重新定位")
         audit(
             db,
             "event",
@@ -576,7 +612,7 @@ def magnitude(job_id, data, progress):
     picks = rows("SELECT * FROM picks WHERE event_id=?", (event["id"],))
     if not any(p["phase"].startswith("S") for p in picks):
         raise ValueError("标定 ML 需要 S 震相及对应的水平分量")
-    work = settings.data_dir / "runs" / job_id
+    work = workdir(job_id)
     work.mkdir(parents=True, exist_ok=True)
     inventory = Inventory([], source="FDSN responses")
     stations = [
@@ -658,6 +694,7 @@ def magnitude(job_id, data, progress):
     if not -3 <= ml <= 10:
         raise ValueError("ML 超出合理范围，未写入事件")
     with connect() as db:
+        fence(db)
         current = dict(
             db.execute("SELECT * FROM events WHERE id=?", (event["id"],)).fetchone()
         )
@@ -671,10 +708,12 @@ def magnitude(job_id, data, progress):
             "run": job_id,
             "quality": "response calibrated; regional curve and saturation require review",
         }
-        db.execute(
-            "UPDATE events SET magnitude=?,magnitude_type='ML',status='candidate',version=version+1,provenance=?,updated_at=? WHERE id=?",
-            (ml, json.dumps(provenance), now(), event["id"]),
-        )
+        changed = db.execute(
+            "UPDATE events SET magnitude=?,magnitude_type='ML',status='candidate',version=version+1,provenance=?,updated_at=? WHERE id=? AND version=?",
+            (ml, json.dumps(provenance), now(), event["id"], current["version"]),
+        ).rowcount
+        if changed != 1:
+            raise ValueError("计算期间事件已修改，请重试")
         audit(
             db,
             "event",

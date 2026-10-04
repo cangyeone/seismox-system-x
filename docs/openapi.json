@@ -959,7 +959,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "3.0.0"
+    "version": "3.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1293,6 +1293,108 @@
           }
         ],
         "summary": "Monitoring",
+        "tags": [
+          "api"
+        ],
+        "x-access": "admin",
+        "x-module": "api",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/admin/pipeline": {
+      "get": {
+        "description": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
+        "operationId": "pipeline_status_api_admin_pipeline_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "Pipeline Status",
         "tags": [
           "api"
         ],

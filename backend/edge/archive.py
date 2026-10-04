@@ -24,6 +24,7 @@ class ArchiveBatch:
         self.raw = defaultdict(bytearray)
         self.station_ids = defaultdict(set)
         self.cursors = {}
+        self.observations = []
         self.count = self.size = 0
         self.started = time.monotonic()
         self.directory = settings.data_dir / "waveforms"
@@ -51,6 +52,7 @@ class ArchiveBatch:
             self.traces[path].append(trace)
             self.station_ids[path].update(s["id"] for s in matches)
             self.size += trace.data.nbytes
+            self.observations.extend((s["id"], trace) for s in matches)
         if raw and stream:
             bucket = int(float(stream[0].stats.starttime) // 300)
             self.raw[self.directory / f"{sid}-{bucket}.raw.mseed3"].extend(raw)
@@ -92,6 +94,12 @@ class ArchiveBatch:
             os.close(fd)
 
     def flush(self):
+        from ..service_runtime import capture_write_lock
+
+        with capture_write_lock():
+            return self._flush()
+
+    def _flush(self):
         if not self.count:
             return
         from obspy import Stream
@@ -159,6 +167,9 @@ class ArchiveBatch:
             touched.add(path)
         self.durable(touched, self.directory)
         with connect() as db:
+            from ..capture_gaps import observe
+
+            observe(db, self.observations)
             db.executemany(
                 "UPDATE archive_offsets SET size=? WHERE path=?",
                 [(size, str(path)) for path, size in sizes.items()],
@@ -196,5 +207,6 @@ class ArchiveBatch:
         self.raw.clear()
         self.station_ids.clear()
         self.cursors.clear()
+        self.observations.clear()
         self.count = self.size = 0
         self.started = time.monotonic()

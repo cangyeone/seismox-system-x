@@ -6,6 +6,7 @@ import threading
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from .config import settings
+from .message_bus import enabled as message_bus_enabled
 from .postgres import STORAGE_ERRORS as PG_ERRORS
 
 STORAGE_ERRORS = (sqlite3.OperationalError, *PG_ERRORS)
@@ -23,13 +24,9 @@ def now():
 
 @contextmanager
 def connect(*, timeout=30):
-    if settings.database_url:
-        from .postgres import connection
+    from .adapters.database import database
 
-        with connection(timeout=timeout) as db:
-            yield db
-        return
-    with _connection(timeout=timeout) as db:
+    with database().connect(timeout=timeout) as db:
         yield db
 
 
@@ -80,7 +77,7 @@ def init_db():
         from .postgres import initialize
 
         initialize(schema)
-        if settings.nats_url:
+        if message_bus_enabled():
             from .postgres import install_event_trigger
 
             install_event_trigger()
@@ -88,14 +85,17 @@ def init_db():
         with connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(schema)
+            if message_bus_enabled():
+                from .adapters.sqlite_events import install
+
+                install(db)
 
 
 def transaction_lock(db, name):
     """Bounded cross-process serialization only for the named invariant."""
-    if getattr(db, "postgres", False):
-        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", (name,))
-    elif not db.in_transaction:
-        db.execute("BEGIN IMMEDIATE")
+    from .adapters.database import dialect
+
+    dialect(db).lock(db, name)
 
 
 def rows(sql, params=()):

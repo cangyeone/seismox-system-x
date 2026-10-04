@@ -447,3 +447,10 @@ async def monitoring():
         "notification": "dashboard-only",
         "time": now(),
     }
+
+
+@router.get("/api/admin/pipeline")
+def pipeline_status():
+    from ..pipeline_status import snapshot
+
+    return snapshot()

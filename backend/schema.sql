@@ -62,3 +62,31 @@ CREATE TABLE IF NOT EXISTS message_failures (
  consumer TEXT NOT NULL, message_id TEXT NOT NULL, payload TEXT NOT NULL,
  error TEXT NOT NULL, attempts INTEGER NOT NULL, created_at TEXT NOT NULL,
  PRIMARY KEY(consumer,message_id));
+
+CREATE TABLE IF NOT EXISTS capture_channels (
+ station_id TEXT NOT NULL, channel_id TEXT NOT NULL, received_end REAL NOT NULL,
+ repair_until REAL NOT NULL, seen_at REAL NOT NULL, pending_start REAL, pending_end REAL,
+ planned_at REAL NOT NULL DEFAULT 0, unrecoverable_seconds REAL NOT NULL DEFAULT 0,
+ PRIMARY KEY(station_id,channel_id));
+CREATE INDEX IF NOT EXISTS capture_channel_plan ON capture_channels(planned_at);
+CREATE TABLE IF NOT EXISTS capture_gaps (
+ id TEXT PRIMARY KEY, station_id TEXT NOT NULL, channel_id TEXT NOT NULL, provider TEXT NOT NULL,
+ since_time REAL NOT NULL, until_time REAL NOT NULL, remaining TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+ token TEXT, lease_until REAL, next_attempt REAL NOT NULL, last_error TEXT,
+ recovered_bytes INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS capture_gap_queue ON capture_gaps(status,next_attempt);
+CREATE INDEX IF NOT EXISTS capture_gap_station ON capture_gaps(station_id,channel_id,since_time);
+
+CREATE TABLE IF NOT EXISTS job_claims (
+ job_id TEXT PRIMARY KEY REFERENCES jobs(id), owner TEXT NOT NULL, token TEXT NOT NULL,
+ expires_at REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, heartbeat REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS job_claim_expiry ON job_claims(expires_at);
+CREATE TABLE IF NOT EXISTS job_artifacts (
+ job_id TEXT NOT NULL REFERENCES jobs(id), token TEXT NOT NULL, manifest TEXT NOT NULL,
+ created_at TEXT NOT NULL, PRIMARY KEY(job_id,token));
+
+CREATE TABLE IF NOT EXISTS capture_file_pins (
+ message_id TEXT NOT NULL REFERENCES outbox(id) ON DELETE CASCADE, path TEXT NOT NULL,
+ PRIMARY KEY(message_id,path));
+CREATE INDEX IF NOT EXISTS capture_pin_path ON capture_file_pins(path);

@@ -24,6 +24,13 @@
 管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。
 
 
+## GET `/api/admin/pipeline`
+
+模块 `api` · 权限 `admin` · 操作 `pipeline_status_api_admin_pipeline_get`
+
+管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。
+
+
 ## POST `/api/analysis`
 
 模块 `analysis` · 权限 `conditional` · 操作 `analysis_api_analysis_post`

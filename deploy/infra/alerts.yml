@@ -71,3 +71,18 @@ groups:
         for: 5m
         labels: {severity: warning}
         annotations: {summary: '恢复演练失败或超过 8 天'}
+      - alert: BackfillDelayed
+        expr: seismicx_backfill_oldest_seconds > 1800
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: '缺测补取等待超过 30 分钟，检查上游归档与请求限速'}
+      - alert: BackfillUnrecoverable
+        expr: seismicx_backfill_jobs{status=~"unavailable|expired"} > 0 or seismicx_backfill_unrecoverable_seconds > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: '存在未能补齐的真实采样缺口，查看采集缺测台账'}
+      - alert: WorkerLeaseExpired
+        expr: seismicx_worker_leases_expired > 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: '科学任务租约到期后未被处理，检查 worker 与数据库'}

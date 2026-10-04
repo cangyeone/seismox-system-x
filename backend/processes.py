@@ -5,6 +5,7 @@ from .routing import ROLES, port_for
 
 def application_commands(python, host="127.0.0.1", port=5012):
     from .config import settings
+    from .message_bus import enabled as message_bus_enabled
 
     return {
         "display": [
@@ -28,6 +29,11 @@ def application_commands(python, host="127.0.0.1", port=5012):
             for name in ("worker", "feeds", "briefs", "storage")
         },
         "collector": [python, "-m", "backend.collector", "--mode", "seedlink"],
+        **(
+            {"backfill": [python, "-m", "backend.backfill"]}
+            if settings.backfill_enabled
+            else {}
+        ),
         "edge": [python, "-m", "backend.edge.realtime"],
         **(
             {
@@ -37,7 +43,7 @@ def application_commands(python, host="127.0.0.1", port=5012):
                 },
                 "metrics": [python, "-m", "backend.metrics"],
             }
-            if settings.nats_url
+            if message_bus_enabled()
             else {}
         ),
     }

@@ -1,0 +1,19 @@
+from contextlib import AbstractContextManager
+from typing import Any, Protocol
+
+
+class Transaction(Protocol):
+    def execute(self, sql: str, params=()) -> Any: ...
+    def executemany(self, sql: str, values) -> Any: ...
+
+
+class Database(Protocol):
+    name: str
+    distributed: bool
+
+    def connect(
+        self, *, timeout: float = 30
+    ) -> AbstractContextManager[Transaction]: ...
+    def lock(self, transaction: Transaction, name: str) -> None: ...
+    def clock(self, transaction: Transaction) -> float: ...
+    def claim_clause(self, tables=("jobs",)) -> str: ...

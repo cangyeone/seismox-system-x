@@ -124,3 +124,9 @@ with httpx.Client(base_url=origin, timeout=15, headers={"Origin": origin}) as cl
 新增 `GET /api/admin/monitoring`（api 模块、管理员会话）：返回 `prometheus_up`、`alertmanager_up`、`alerts`（Prometheus 待触发/已触发规则）、`active_count`、`notification=dashboard-only`、`time`。依赖异常以状态字段表达，不允许请求任意 URL。匿名返回 401。
 
 PostgreSQL、采集存储、三类 JetStream 消息、事务提交与 ACK 顺序、死信重放和恢复点语义见 [基础设施与灾难恢复](基础设施与灾难恢复.md)。内部 metrics/NATS/PostgreSQL 端口只监听回环地址，不属于公网 API。HTTP 共 41 项操作；生成契约用 `python scripts/export_api.py`，CI 用 `--check` 检查一致性。
+
+## 3.1 流水线与后端替换
+
+新增管理员只读 `GET /api/admin/pipeline`，返回 `contracts/database/queue/storage/backfill/workers`，供诊断补取和分布式任务领取；字段不含连接口令。HTTP 操作总数为 42，完整模式由 OpenAPI 生成。
+
+数据库、消息与对象存储的 Python Protocol、回执语义、消息分区键、工作租约和切换条件见 [1.8 万台扩展与接口契约](18000台站扩展与接口契约.md)。新增后端必须运行同一故障契约测试，不能仅通过“连接成功”验收。目录事务与 outbox/inbox 必须保持原子性；模型、I/O 和存储上传不能放进数据库长事务。

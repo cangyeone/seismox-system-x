@@ -12,6 +12,7 @@ import httpx
 import numpy as np
 from .db import connect, now, state, rows
 from .config import settings
+from .job_leases import fence
 
 PROVIDERS = {
     "EARTHSCOPE": "https://service.earthscope.org",
@@ -51,6 +52,7 @@ def sync_catalog():
     ).json()
     count = 0
     with connect() as db:
+        fence(db)
         for feature in data.get("features", []):
             p, coords = feature["properties"], feature["geometry"]["coordinates"]
             if any(v is None or not math.isfinite(v) for v in coords[:3]):
@@ -109,6 +111,7 @@ def sync_stations(provider="EARTHSCOPE", network="IU,II"):
     ).text
     count = 0
     with connect() as db:
+        fence(db)
         for line in text.splitlines():
             if not line.strip() or line.startswith("#"):
                 continue
@@ -141,10 +144,14 @@ def sync_stations(provider="EARTHSCOPE", network="IU,II"):
 
 
 def sync_all():
+    from contextvars import copy_context
+
     results = {}
     actions = {"catalog": sync_catalog, "stations": sync_stations}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {pool.submit(fn): name for name, fn in actions.items()}
+        futures = {
+            pool.submit(copy_context().run, fn): name for name, fn in actions.items()
+        }
         for future in as_completed(futures):
             name = futures[future]
             try:
@@ -171,6 +178,9 @@ def register_waveform(path, stream, station_id, source, live=False):
             (str(path), station_id, str(start), str(end), source, now()),
         )
         if live:
+            from .capture_gaps import observe
+
+            observe(db, [(station_id, trace) for trace in stream])
             db.execute(
                 """UPDATE stations SET last_sample=CASE WHEN last_sample IS NULL OR last_sample<?
                 THEN ? ELSE last_sample END,last_received=?,error=NULL WHERE id=?""",
@@ -207,8 +217,14 @@ def fetch_waveform(station, start, end, directory=None, live=False):
         f"{station['id']}|{station['channel']}|{start}|{end}|{station['provider']}".encode()
     ).hexdigest()[:24]
     path = directory / (key + ".mseed")
-    if path.exists():
-        return path, read(str(path))
+    from .service_runtime import capture_write_lock
+
+    with capture_write_lock():
+        if path.exists():
+            stream = read(str(path))
+            # A crash can persist the file before its metadata/outbox transaction commits.
+            register_waveform(path, stream, station["id"], station["provider"], live)
+            return path, stream
     response = get(
         PROVIDERS[station["provider"]] + "/fdsnws/dataselect/1/query",
         {
@@ -230,28 +246,29 @@ def fetch_waveform(station, start, end, directory=None, live=False):
     for trace in stream:
         if not np.all(np.isfinite(trace.data)):
             raise ValueError("波形包含非有限采样值")
-    with tempfile.NamedTemporaryFile(
-        dir=directory, suffix=".tmp", delete=False
-    ) as handle:
-        temp = Path(handle.name)
-        handle.write(response.content)
-        handle.flush()
-        os.fsync(handle.fileno())
-    try:
-        temp.replace(path)
-        fd = os.open(directory, os.O_RDONLY)
+    with capture_write_lock():
+        with tempfile.NamedTemporaryFile(
+            dir=directory, suffix=".tmp", delete=False
+        ) as handle:
+            temp = Path(handle.name)
+            handle.write(response.content)
+            handle.flush()
+            os.fsync(handle.fileno())
         try:
-            os.fsync(fd)
+            temp.replace(path)
+            fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         finally:
-            os.close(fd)
-    finally:
-        temp.unlink(missing_ok=True)
-    register_waveform(path, stream, station["id"], station["provider"], live)
-    return path, stream
+            temp.unlink(missing_ok=True)
+        register_waveform(path, stream, station["id"], station["provider"], live)
+        return path, stream
 
 
 def waveforms_view(station, start, end, max_points=1200):
-    from obspy import Stream, read, UTCDateTime
+    from obspy import Stream, UTCDateTime
 
     # Prefer data received by the collector, then use the FDSN archive.
     files = rows(
@@ -260,10 +277,14 @@ def waveforms_view(station, start, end, max_points=1200):
     )
     stream = Stream()
     for item in files:
-        if Path(item["path"]).exists():
-            stream += read(
+        from .storage_refs import read_waveform
+
+        try:
+            stream += read_waveform(
                 item["path"], starttime=UTCDateTime(start), endtime=UTCDateTime(end)
             )
+        except FileNotFoundError:
+            continue
     if not stream:
         _, stream = fetch_waveform(station, start, end)
     stream.merge(method=1, fill_value=None)

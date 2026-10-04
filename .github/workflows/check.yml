@@ -43,6 +43,7 @@ jobs:
         with: {go-version: '1.26'}
       - run: go install github.com/nats-io/nats-server/v2@v2.15.0
       - run: pip install fastapi httpx obspy numpy scipy pydantic-settings pytest pymseed 'psycopg[binary,pool]' nats-py prometheus-client
-      - run: python -m pytest tests/test_infrastructure.py -q
+      - run: pip install -r requirements-objectstore.txt 'moto[s3]==5.2.3'
+      - run: python -m pytest tests/test_infrastructure.py tests/test_scaling.py -q
         env:
           SEISMICX_TEST_DATABASE_URL: postgresql://seismicx_test:ci-disposable-password@127.0.0.1:5432/seismicx_test

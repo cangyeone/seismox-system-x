@@ -34,8 +34,20 @@ def verify_files(snapshot):
         capture_count = capture.execute(
             "SELECT count(*) FROM archive_offsets"
         ).fetchone()[0]
+        gap_count = (
+            capture.execute("SELECT count(*) FROM capture_gaps").fetchone()[0]
+            if capture.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='capture_gaps'"
+            ).fetchone()
+            else 0
+        )
     return {
         "waveform_files": len(manifest["files"]),
+        "evidence_files": len(manifest["files"]),
+        "object_files": sum(
+            item["path"].startswith("objects/") for item in manifest["files"]
+        ),
+        "gap_records": gap_count,
         "bytes": size,
         "capture_offsets": capture_count,
     }

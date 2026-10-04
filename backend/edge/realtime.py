@@ -5,8 +5,8 @@ import json
 import shutil
 import time
 from datetime import datetime, timezone, timedelta
-from pathlib import Path
 from ..config import settings
+from ..message_bus import enabled as message_bus_enabled
 from ..db import init_db, connect, rows, state, now
 from ..algorithms import run_skill, read_csv
 from ..jobs import enqueue
@@ -14,7 +14,7 @@ from ..liveness import beat
 
 
 def cached_window(station, start, end, destination):
-    from obspy import read, Stream, UTCDateTime
+    from obspy import Stream, UTCDateTime
 
     files = rows(
         "SELECT path FROM waveform_files WHERE station_id=? AND end>=? AND start<=? ORDER BY start LIMIT 100",
@@ -22,14 +22,16 @@ def cached_window(station, start, end, destination):
     )
     stream = Stream()
     for item in files:
-        path = Path(item["path"])
-        if path.is_file():
-            stream += read(
-                str(path),
-                format="MSEED",
+        from ..storage_refs import read_waveform
+
+        try:
+            stream += read_waveform(
+                item["path"],
                 starttime=UTCDateTime(start),
                 endtime=UTCDateTime(end),
             )
+        except FileNotFoundError:
+            continue
     if not stream:
         raise ValueError("尚未收到所选时间窗采样")
     stream.merge(method=1, fill_value=None)
@@ -68,11 +70,16 @@ def regional_groups(stations):
                 int((s["longitude"] + 180 + shift) // 5),
             )
             groups.setdefault(key, []).append(s["id"])
-    return [
-        sorted(ids)[:32]
-        for ids in {tuple(sorted(g)) for g in groups.values()}
-        if len(ids) >= 3
-    ]
+    chunks = set()
+    for ids in {tuple(sorted(g)) for g in groups.values()}:
+        if len(ids) < 3:
+            continue
+        for start in range(0, len(ids), 32):
+            chunk = ids[start : start + 32]
+            # The final 1–2 stations overlap their preceding neighbors; never drop
+            # every station beyond the first 32 in a dense regional group.
+            chunks.add(chunk if len(chunk) >= 3 else ids[-3:])
+    return [list(ids) for ids in sorted(chunks)]
 
 
 def cleanup_completed_edge_inputs(cutoff):
@@ -130,7 +137,7 @@ def _cleanup():
                     "SELECT id FROM outbox WHERE subject='seismicx.picks.completed' AND payload LIKE ? AND NOT EXISTS (SELECT 1 FROM inbox WHERE consumer='association' AND message_id=outbox.id)",
                     ("%" + str(path) + "%",),
                 )
-                if settings.nats_url
+                if message_bus_enabled()
                 else []
             )
             if not pending and not bus_pending:
@@ -234,6 +241,8 @@ def cycle():
             work,
         )
         picks = read_csv(work / "picks.csv")
+        from ..storage_refs import pack_picks
+
         requests = []
         for ids in regional_groups(ready):
             if (
@@ -255,7 +264,8 @@ def cycle():
                         "end": end_text,
                         "station_ids": ids,
                         **parameters,
-                        "_precomputed_picks": str(work / "picks.csv"),
+                        "_precomputed_picks": "object-bundle-v1",
+                        "_input_bundle": pack_picks(picks, set(ids)),
                     },
                     id=hashlib.sha256((run + "|" + ",".join(ids)).encode()).hexdigest()[
                         :32
@@ -286,7 +296,7 @@ def cycle():
                             now(),
                         ),
                     )
-            if settings.nats_url:
+            if message_bus_enabled():
                 from ..events import emit
 
                 for request in requests or [None]:
@@ -299,7 +309,7 @@ def cycle():
 
         jobs = (
             requests
-            if settings.nats_url
+            if message_bus_enabled()
             else [enqueue("detect", request["payload"]) for request in requests]
         )
         status.update(picks=len(picks), association_jobs=len(jobs), npu=state("npu"))

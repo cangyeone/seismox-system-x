@@ -134,7 +134,7 @@ def install_event_trigger():
           mid := md5(random()::text || clock_timestamp()::text || NEW.id);
           stamp := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
           INSERT INTO outbox(id,subject,payload,created_at) VALUES(mid,'seismicx.event.updated',
-            json_build_object('id',mid,'schema',1,'subject','seismicx.event.updated','time',stamp,
+            json_build_object('id',mid,'schema',1,'subject','seismicx.event.updated','partition_key',NEW.id,'time',stamp,
             'payload',json_build_object('event_id',NEW.id,'version',NEW.version))::text,stamp);
           RETURN NEW;
         END $$""")
