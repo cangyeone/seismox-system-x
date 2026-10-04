@@ -1,6 +1,6 @@
 # API 开发手册
 
-本手册对应 3.3.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
+本手册对应 3.4.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
 
 ## 入口与边界
 
@@ -19,7 +19,19 @@
 
 公开目录、真实波形、自动解读和固定报告无访问口令。后台配置、任务明细、健康诊断、修改操作需要管理员。`POST /api/analysis` 只有 `use_llm=false` 的数值分析可匿名；自定义模型请求需要登录。兼容接口 `/api/internal/llm` 使用单独的服务端密钥，不能将密钥放进前端。
 
-登录返回 `csrf` 并设置 `seismicx_admin` Cookie，有效期 12 小时。后续已登录的 POST/PATCH/PUT/DELETE 请求必须同时携带 Cookie、`X-CSRF-Token` 和同源 Origin（客户端若省略 Origin，仍需 CSRF）。修改密码/用户名撤销全部会话。不要在 URL、命令历史或日志中放密码；文档不包含任何真实凭据。
+登录返回 `csrf` 并设置 `seismicx_admin` Cookie，有效期 12 小时。后续已登录的 POST/PATCH/PUT/DELETE 请求必须同时携带 Cookie、`X-CSRF-Token` 和同源 Origin（客户端若省略 Origin，仍需 CSRF）。修改密码/用户名仅撤销该用户全部会话。不要在 URL、命令历史或日志中放密码；文档不包含任何真实凭据。
+
+账号角色为 `owner`（账号管理员）或 `admin`（业务管理员）。`/api/auth/users` 及其子路径仅 `owner` 可访问；其他已有管理接口两个角色均可访问。登录和会话查询返回 `user_id,username,role,csrf,expires`；匿名会话仍只返回 `authenticated:false`。
+
+| 接口 | 请求 / 返回 |
+| --- | --- |
+| GET `/api/auth/setup-status` | 公开返回 `{initialized:bool}`；不含用户名或初始化码 |
+| POST `/api/auth/setup` | 公开提交 `{username,password,token}`，需服务器签发的 30 分钟一次性码；原子创建首位 owner，201 后自行登录；已有用户 409，无效/过期码 403 |
+| GET `/api/auth/users` | owner 返回 `{items:[User]}` |
+| POST `/api/auth/users` | owner 提交 `{username,password,role?}`；默认 admin，201 返回 User |
+| PATCH `/api/auth/users/{id}` | owner 提交 `{version,role?,enabled?,password?}`；密码空字符串保持原值，返回 User；撤销目标会话，版本冲突或最后一位 owner 被停用/降权返回 409 |
+
+**User**：`id,username,role,enabled,version,created_at,updated_at`。`enabled` 返回 0/1、更新提交布尔值；不返回密码摘要。用户名忽略大小写唯一。创建/修改用户与脱敏审计同事务；初始化/登录共用每来源 5 分钟 10 次尝试限制。首次创建不自动登录，不在 URL 传密码或初始化码。终端生成码、直接初始化及恢复命令见 [后台管理说明](administration.md)。
 
 每次网关/模块请求响应带 `X-Request-ID`，为 32 位小写十六进制字符串；合规的客户端追踪号可透传，它不具有授权作用。出现问题时保留此值和时间，在后台 `/api/admin/diagnostics?limit=100` 或本机 `runtime/diagnostics/*.jsonl` 对照查询。
 

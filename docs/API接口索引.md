@@ -61,7 +61,7 @@ GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/f
 
 模块 `review` · 权限 `admin` · 操作 `credentials_api_auth_credentials_put`
 
-校验 current_password，更新用户名/可选新密码并撤销全部会话；返回 ok,message。不记录密码。
+校验 current_password，更新用户名/可选新密码并仅撤销该用户全部会话；返回 ok,message。不记录密码。
 
 - JSON 请求体：`#/components/schemas/Credentials`
 
@@ -69,7 +69,7 @@ GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/f
 
 模块 `review` · 权限 `public` · 操作 `login_api_auth_login_post`
 
-返回 authenticated,username,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。
+返回 authenticated,user_id,username,role,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。
 
 - JSON 请求体：`#/components/schemas/Login`
 
@@ -84,8 +84,47 @@ GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/f
 
 模块 `review` · 权限 `public` · 操作 `session_api_auth_session_get`
 
-返回 authenticated；已登录还含 username,csrf,expires。匿名访问不会自动创建管理员。
+返回 authenticated；已登录还含 user_id,username,role,csrf,expires。匿名访问不会自动创建管理员。
 
+
+## POST `/api/auth/setup`
+
+模块 `review` · 权限 `public` · 操作 `setup_api_auth_setup_post`
+
+提交 username,password,token，验证服务器签发的 30 分钟一次性初始化码，原子创建首位 owner。201 返回 ok,username,message；需重新登录。已有用户 409，无效码 403，频繁尝试 429。
+
+- JSON 请求体：`#/components/schemas/Setup`
+
+## GET `/api/auth/setup-status`
+
+模块 `review` · 权限 `public` · 操作 `setup_status_api_auth_setup_status_get`
+
+公开返回 {initialized:bool}；不含初始化码或用户信息。已有用户时永久关闭首次初始化入口。
+
+
+## GET `/api/auth/users`
+
+模块 `review` · 权限 `owner` · 操作 `list_users_api_auth_users_get`
+
+仅 owner：返回 {items:[{id,username,role,enabled,version,created_at,updated_at}]}，不返回密码摘要或会话信息。
+
+
+## POST `/api/auth/users`
+
+模块 `review` · 权限 `owner` · 操作 `create_user_api_auth_users_post`
+
+仅 owner：创建独立用户，201 返回用户公开字段。role 为 owner（账号管理员）或 admin（业务管理员，默认）；用户名忽略大小写唯一，冲突 409。
+
+- JSON 请求体：`#/components/schemas/NewUser`
+
+## PATCH `/api/auth/users/{user_id}`
+
+模块 `review` · 权限 `owner` · 操作 `update_user_api_auth_users__user_id__patch`
+
+仅 owner：提交 version 与可选 role/enabled/password；修改只撤销目标用户会话，写入脱敏审计。至少保留一个启用 owner；并发冲突 409。返回用户公开字段。
+
+- `user_id`：path，必填，`{"type": "string", "title": "User Id"}`
+- JSON 请求体：`#/components/schemas/UserUpdate`
 
 ## GET `/api/broadcast/events/{eid}/brief`
 

@@ -8,7 +8,7 @@ Python 为核心的地震监测与自动编目系统：全球公共台站与地�
 
 这是可运行的本地/单机部署版本。全球台网的地图与波形接入已经实现；自动定位使用**区域模型**，必须按区域分组并验证速度模型。自动产物始终标为候选，不把外部 USGS 目录当作本系统检测结果。
 
-本仓库保留最新版（当前 3.3.0）；公开社区版停留在开发板阶段的 2.1 基线，按 [双仓库发布规则](docs/社区版与私有版发布.md) 单独发布，避免将商业优化和私有历史同步出去。
+本仓库保留最新版（当前 3.4.0）；公开社区版停留在开发板阶段的 2.1 基线，按 [双仓库发布规则](docs/社区版与私有版发布.md) 单独发布，避免将商业优化和私有历史同步出去。
 
 ## 快速启动
 
@@ -101,7 +101,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-默认仅监听宿主机回环地址。公开首页、台站、目录、波形及演播无需口令；后台 `/admin` 使用独立用户名和密码，部署时执行 `.venv/bin/python scripts/admin_account.py` 初始化（Docker 可用 `docker compose exec app python scripts/admin_account.py`）。配置、任务明细及所有目录修改均由服务端校验管理员会话。原 `SEISMICX_API_TOKEN` 不再授予任何权限。公网部署须使用 HTTPS。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
+默认仅监听宿主机回环地址。公开首页、台站、目录、波形及演播无需口令；后台 `/admin` 支持多用户、账号管理员和业务管理员权限，首位用户负责用户管理，使用独立用户名和密码，部署时执行 `.venv/bin/python scripts/admin_account.py` 初始化（Docker 可用 `docker compose exec app python scripts/admin_account.py`）。配置、任务明细及所有目录修改均由服务端校验管理员会话。原 `SEISMICX_API_TOKEN` 不再授予任何权限。也可通过 `scripts/admin_account.py setup-token` 签发一次性码在网页完成初始化；已有数据库保留账号和密码，详见 [多用户与初始化说明](docs/administration.md)。公网部署须使用 HTTPS。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
 
 ## 后台与移动端
 

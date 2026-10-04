@@ -34,7 +34,16 @@ TABLES = (
     "admin_sessions",
     "login_failures",
 )
-OPTIONAL_TABLES = ("outbox", "inbox", "message_failures", "job_claims", "job_artifacts")
+OPTIONAL_TABLES = (
+    "outbox",
+    "inbox",
+    "message_failures",
+    "job_claims",
+    "job_artifacts",
+    "admin_users",
+    "admin_user_sessions",
+    "admin_setup",
+)
 
 
 def fingerprint(rows):
@@ -88,7 +97,17 @@ def migrate(source):
                 f"SELECT setval(pg_get_serial_sequence('{table}','{key}'), GREATEST(COALESCE(MAX({key}),0),1),COALESCE(MAX({key}),0)>0) FROM {table}"
             )
         new.execute("ALTER TABLE events ENABLE TRIGGER event_outbox")
-    return {"ok": True, "tables": report, "source_unchanged": True}
+    # Migrate legacy single-user accounts only after copying the source.
+    init_auth()
+    with connect() as new:
+        new.execute("DELETE FROM admin_user_sessions")
+        new.execute("DELETE FROM admin_setup")
+    return {
+        "ok": True,
+        "tables": report,
+        "source_unchanged": True,
+        "sessions_revoked": True,
+    }
 
 
 def capture(source):

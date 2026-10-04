@@ -151,7 +151,7 @@ def test_contract_covers_all_operations_and_security():
 
     output = contract()
     assert output["paths"].keys() == schema()["paths"].keys()
-    assert sum(len(ops) for ops in output["paths"].values()) == 42
+    assert sum(len(ops) for ops in output["paths"].values()) == 47
     for path, operations in output["paths"].items():
         for method, op in operations.items():
             assert op["x-access"] == access_for(path, method)
@@ -162,6 +162,11 @@ def test_contract_covers_all_operations_and_security():
     assert output["paths"]["/api/internal/llm"]["post"]["security"] == [
         {"ModelRelay": []}
     ]
+    assert output["paths"]["/api/auth/users"]["post"]["x-access"] == "owner"
+    assert output["paths"]["/api/auth/users"]["post"]["security"] == [
+        {"AdminSession": [], "CSRF": []}
+    ]
+    assert output["paths"]["/api/auth/setup"]["post"]["security"] == []
     for path, content in artifacts().items():
         assert path.read_text() == content
 

@@ -42,7 +42,7 @@ def inspect(args):
             )
             check(
                 "administrator",
-                bool(db.execute("SELECT 1 FROM admin_account LIMIT 1").fetchone()),
+                bool(db.execute("SELECT 1 FROM admin_users WHERE enabled=1 LIMIT 1").fetchone()),
                 "scripts/admin_account.py",
             )
     except Exception as exc:

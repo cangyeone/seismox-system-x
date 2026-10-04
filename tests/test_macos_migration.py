@@ -16,6 +16,9 @@ def test_migration_preserves_catalog_audit_credentials_and_relocates_evidence(tm
         CREATE TABLE state(key TEXT PRIMARY KEY,value TEXT);
         CREATE TABLE admin_account(username TEXT, password_hash TEXT);
         CREATE TABLE admin_sessions(token_hash TEXT);
+        CREATE TABLE admin_users(id TEXT, username TEXT, role TEXT, password_hash TEXT);
+        CREATE TABLE admin_user_sessions(token_hash TEXT);
+        CREATE TABLE admin_setup(token_hash TEXT);
         INSERT INTO stations VALUES ('XX.TEST.');
         INSERT INTO events VALUES ('event', '{}');
         INSERT INTO picks VALUES ('pick','event','/data/seismicx/runtime/runs/a.mseed');
@@ -23,6 +26,9 @@ def test_migration_preserves_catalog_audit_credentials_and_relocates_evidence(tm
         INSERT INTO audit VALUES (1, '/data/seismicx/runtime/original-evidence');
         INSERT INTO admin_account VALUES ('operator','hashed-secret');
         INSERT INTO admin_sessions VALUES ('old-session');
+        INSERT INTO admin_users VALUES ('u1','operator','owner','digest:/data/seismicx');
+        INSERT INTO admin_user_sessions VALUES ('new-session');
+        INSERT INTO admin_setup VALUES ('setup-code-hash');
         INSERT INTO state VALUES ('npu','{"backend":"BM1684X"}');
         """)
         config = {"revision": 7, "config": {"system": {"broadcast_llm_provider": "cloud"}, "phase": {"p_threshold": 0.7}}}
@@ -36,6 +42,9 @@ def test_migration_preserves_catalog_audit_credentials_and_relocates_evidence(tm
         assert db.execute("SELECT before_json FROM audit").fetchone()[0] == "/data/seismicx/runtime/original-evidence"
         assert db.execute("SELECT * FROM admin_account").fetchone() == ("operator", "hashed-secret")
         assert db.execute("SELECT count(*) FROM admin_sessions").fetchone()[0] == 0
+        assert db.execute("SELECT * FROM admin_users").fetchone() == ("u1", "operator", "owner", "digest:/data/seismicx")
+        assert db.execute("SELECT count(*) FROM admin_user_sessions").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM admin_setup").fetchone()[0] == 0
         assert not db.execute("SELECT value FROM state WHERE key='npu'").fetchone()
         migrated = json.loads(db.execute("SELECT value FROM state WHERE key='runtime:configuration'").fetchone()[0])
         assert migrated["revision"] == 8

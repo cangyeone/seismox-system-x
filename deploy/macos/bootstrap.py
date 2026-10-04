@@ -130,7 +130,7 @@ def main():
         [
             str(python),
             "-c",
-            "from backend.db import init_db,one; from backend.auth import init_auth; init_db(); init_auth(); print(bool(one('SELECT 1 FROM admin_account LIMIT 1')))",
+            "from backend.db import init_db,one; from backend.auth import init_auth; init_db(); init_auth(); print(bool(one('SELECT 1 FROM admin_users WHERE enabled=1 LIMIT 1')))",
         ],
         cwd=APP,
         text=True,

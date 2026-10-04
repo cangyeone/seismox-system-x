@@ -126,7 +126,13 @@ recovery_target_action = 'promote'
                             "events",
                             "picks",
                             "audit",
-                            "admin_account",
+                            (
+                                "admin_users"
+                                if con.execute(
+                                    "SELECT to_regclass('admin_users')"
+                                ).fetchone()[0]
+                                else "admin_account"
+                            ),
                         ]
                     }
                     break

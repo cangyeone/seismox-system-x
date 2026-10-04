@@ -2377,3 +2377,17 @@ summary {
 }
 @media (max-width: 700px) { .storage-status-grid, .admin-section[data-group="storage"] .admin-fields { grid-template-columns: minmax(0, 1fr); }
 .admin-section[data-group="storage"] { scroll-margin-top: 140px; } }
+
+/* Account controls share the responsive settings grid. */
+.admin-credentials select { width: 100%; min-width: 0; padding: 10px 12px; font-size: 14px; }
+.account-list { padding: 0 22px; }
+.account-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.account-row > div { min-width: 0; overflow-wrap: anywhere; }
+.account-row p { margin: 5px 0 0; font-size: 12px; }
+.account-row button { flex-shrink: 0; }
+.account-row small { color: var(--muted); }
+.account-create h4, .account-edit h4, .account-edit > small { grid-column: 1 / -1; margin: 0; }
+.account-create h4 { display: flex; align-items: center; gap: 8px; }
+.user-management > [role] { margin: 12px 22px; }
+.access-panel code { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .account-row { align-items: flex-start; flex-direction: column; } }

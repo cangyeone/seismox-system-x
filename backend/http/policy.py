@@ -5,6 +5,8 @@ import re
 
 def access_for(path, method):
     method = method.upper()
+    if path == "/api/auth/users" or path.startswith("/api/auth/users/"):
+        return "owner"
     if path == "/api/internal/llm" and method == "POST":
         return "relay"
     if path == "/api/analysis" and method == "POST":
@@ -20,6 +22,7 @@ def access_for(path, method):
             "/api/catalog/export",
             "/api/stream",
             "/api/auth/session",
+            "/api/auth/setup-status",
             "/api/broadcast/feed",
             "/api/analysis/report",
         }
@@ -30,7 +33,7 @@ def access_for(path, method):
     ):
         return "public"
     if method == "POST" and (
-        path in {"/api/auth/login", "/api/analysis/report"}
+        path in {"/api/auth/login", "/api/auth/setup", "/api/analysis/report"}
         or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
     ):
         return "public"

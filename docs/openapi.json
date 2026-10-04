@@ -552,6 +552,38 @@
         "title": "ModelRelayInput",
         "type": "object"
       },
+      "NewUser": {
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "role": {
+            "default": "admin",
+            "enum": [
+              "owner",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "NewUser",
+        "type": "object"
+      },
       "Phase": {
         "additionalProperties": false,
         "properties": {
@@ -703,6 +735,36 @@
           }
         },
         "title": "RuntimeConfig",
+        "type": "object"
+      },
+      "Setup": {
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "token"
+        ],
+        "title": "Setup",
         "type": "object"
       },
       "StationInput": {
@@ -971,6 +1033,52 @@
         "title": "UpdateConfig",
         "type": "object"
       },
+      "UserUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "password": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Password",
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "owner",
+                  "admin"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "UserUpdate",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1100,7 +1208,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "3.3.0"
+    "version": "3.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1151,7 +1259,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1271,7 +1379,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1373,7 +1481,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1475,7 +1583,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1587,7 +1695,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1725,7 +1833,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1861,7 +1969,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -1946,7 +2054,7 @@
     },
     "/api/auth/credentials": {
       "put": {
-        "description": "校验 current_password，更新用户名/可选新密码并撤销全部会话；返回 ok,message。不记录密码。",
+        "description": "校验 current_password，更新用户名/可选新密码并仅撤销该用户全部会话；返回 ok,message。不记录密码。",
         "operationId": "credentials_api_auth_credentials_put",
         "requestBody": {
           "content": {
@@ -1987,7 +2095,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2077,7 +2185,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "description": "返回 authenticated,username,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。",
+        "description": "返回 authenticated,user_id,username,role,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。",
         "operationId": "login_api_auth_login_post",
         "requestBody": {
           "content": {
@@ -2118,7 +2226,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2234,7 +2342,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2306,7 +2414,7 @@
     },
     "/api/auth/session": {
       "get": {
-        "description": "返回 authenticated；已登录还含 username,csrf,expires。匿名访问不会自动创建管理员。",
+        "description": "返回 authenticated；已登录还含 user_id,username,role,csrf,expires。匿名访问不会自动创建管理员。",
         "operationId": "session_api_auth_session_get",
         "responses": {
           "200": {
@@ -2337,7 +2445,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2402,6 +2510,603 @@
         "x-retry": "bounded-backoff"
       }
     },
+    "/api/auth/setup": {
+      "post": {
+        "description": "提交 username,password,token，验证服务器签发的 30 分钟一次性初始化码，原子创建首位 owner。201 返回 ok,username,message；需重新登录。已有用户 409，无效码 403，频繁尝试 429。",
+        "operationId": "setup_api_auth_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Setup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Setup",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
+      }
+    },
+    "/api/auth/setup-status": {
+      "get": {
+        "description": "公开返回 {initialized:bool}；不含初始化码或用户信息。已有用户时永久关闭首次初始化入口。",
+        "operationId": "setup_status_api_auth_setup_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Setup Status",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/auth/users": {
+      "get": {
+        "description": "仅 owner：返回 {items:[{id,username,role,enabled,version,created_at,updated_at}]}，不返回密码摘要或会话信息。",
+        "operationId": "list_users_api_auth_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "List Users",
+        "tags": [
+          "review"
+        ],
+        "x-access": "owner",
+        "x-module": "review",
+        "x-retry": "bounded-backoff"
+      },
+      "post": {
+        "description": "仅 owner：创建独立用户，201 返回用户公开字段。role 为 owner（账号管理员）或 admin（业务管理员，默认）；用户名忽略大小写唯一，冲突 409。",
+        "operationId": "create_user_api_auth_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": [],
+            "CSRF": []
+          }
+        ],
+        "summary": "Create User",
+        "tags": [
+          "review"
+        ],
+        "x-access": "owner",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
+      }
+    },
+    "/api/auth/users/{user_id}": {
+      "patch": {
+        "description": "仅 owner：提交 version 与可选 role/enabled/password；修改只撤销目标用户会话，写入脱敏审计。至少保留一个启用 owner；并发冲突 409。返回用户公开字段。",
+        "operationId": "update_user_api_auth_users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": [],
+            "CSRF": []
+          }
+        ],
+        "summary": "Update User",
+        "tags": [
+          "review"
+        ],
+        "x-access": "owner",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
+      }
+    },
     "/api/broadcast/events/{eid}/brief": {
       "get": {
         "description": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。",
@@ -2446,7 +3151,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2571,7 +3276,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2698,7 +3403,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2823,7 +3528,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -2958,7 +3663,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3126,7 +3831,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3242,7 +3947,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3409,7 +4114,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3533,7 +4238,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3665,7 +4370,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3800,7 +4505,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -3942,7 +4647,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4084,7 +4789,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4226,7 +4931,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4347,7 +5052,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4455,7 +5160,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4575,7 +5280,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4687,7 +5392,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4846,7 +5551,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -4962,7 +5667,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5091,7 +5796,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5231,7 +5936,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5352,7 +6057,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5450,7 +6155,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5560,7 +6265,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5681,7 +6386,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5787,7 +6492,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -5929,7 +6634,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -6050,7 +6755,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -6148,7 +6853,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
@@ -6292,7 +6997,7 @@
             }
           },
           "403": {
-            "description": "同源/CSRF 校验失败",
+            "description": "权限不足或同源/CSRF 校验失败",
             "headers": {
               "X-Request-ID": {
                 "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",

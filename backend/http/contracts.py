@@ -36,10 +36,15 @@ DESCRIPTIONS = {
     "jobs": "最近 50 个任务数组：id,kind,payload,status,progress,result,error,created_at,updated_at。payload/result 为 JSON 字符串；状态 queued/running/completed/failed。",
     "configuration": "后台配置：runtime（含 picking 连续批量滑窗/目标或原始采样率，storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。picking 默认 10240 点窗口、1024 点步长、100 Hz 重采样、原始+差分批量；native 禁止重采样。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。",
     "update_configuration": "保存 UpdateConfig，返回运行配置，修改写审计；storage 原子同步到本机缓存，维护进程下一轮生效；模型 provider 切换需显式配置，故障不自动转在线模型。",
-    "login": "返回 authenticated,username,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。",
-    "session": "返回 authenticated；已登录还含 username,csrf,expires。匿名访问不会自动创建管理员。",
+    "login": "返回 authenticated,user_id,username,role,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。",
+    "session": "返回 authenticated；已登录还含 user_id,username,role,csrf,expires。匿名访问不会自动创建管理员。",
+    "setup_status": "公开返回 {initialized:bool}；不含初始化码或用户信息。已有用户时永久关闭首次初始化入口。",
+    "setup": "提交 username,password,token，验证服务器签发的 30 分钟一次性初始化码，原子创建首位 owner。201 返回 ok,username,message；需重新登录。已有用户 409，无效码 403，频繁尝试 429。",
+    "list_users": "仅 owner：返回 {items:[{id,username,role,enabled,version,created_at,updated_at}]}，不返回密码摘要或会话信息。",
+    "create_user": "仅 owner：创建独立用户，201 返回用户公开字段。role 为 owner（账号管理员）或 admin（业务管理员，默认）；用户名忽略大小写唯一，冲突 409。",
+    "update_user": "仅 owner：提交 version 与可选 role/enabled/password；修改只撤销目标用户会话，写入脱敏审计。至少保留一个启用 owner；并发冲突 409。返回用户公开字段。",
     "logout": "撤销当前会话并删除 Cookie，返回 {ok:true}。",
-    "credentials": "校验 current_password，更新用户名/可选新密码并撤销全部会话；返回 ok,message。不记录密码。",
+    "credentials": "校验 current_password，更新用户名/可选新密码并仅撤销该用户全部会话；返回 ok,message。不记录密码。",
     "broadcast_waves": "GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready/deferred/unavailable，ready 包含 waves；无数据时明确不可用，不生成模拟波形。",
     "waveform": "返回真实波形显示包，见返回字典约定；points 400–6000，start/end 为带时区时间，窗口最多 1800 秒；不可用 502。",
     "analysis": "返回 statistics 与分析说明（详见开发手册）；use_llm=false 可公开统计，true 必须管理员；模型不可用 502，不篡改目录。",
@@ -70,7 +75,7 @@ def enrich(raw):
                 [{"ModelRelay": []}]
                 if access == "relay"
                 else [{"AdminSession": [], **({"CSRF": []} if method != "get" else {})}]
-                if access == "admin"
+                if access in {"admin", "owner"}
                 else []
             )
             op["x-retry"] = (
@@ -78,7 +83,7 @@ def enrich(raw):
             )
             for code, explanation in {
                 "401": "需要身份校验",
-                "403": "同源/CSRF 校验失败",
+                "403": "权限不足或同源/CSRF 校验失败",
                 "409": "版本或重复冲突；读取后人工合并",
                 "429": "容量限制，遵守 Retry-After",
                 "500": "内部异常，使用 X-Request-ID 排查",

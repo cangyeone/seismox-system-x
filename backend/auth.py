@@ -1,55 +1,28 @@
-"""Administrator sessions. Public observatory data never requires a token."""
+"""HTTP account/session API; persistence and invariants live in accounts."""
 
 import hashlib
-import hmac
 import secrets
 import time
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from .db import connect, one, audit
+from .db import connect, one, rows
+from . import accounts
+from .accounts import init_auth, password_hash, verify  # noqa: F401 - public compatibility
 
 COOKIE = "seismicx_admin"
 TTL = 12 * 3600
 router = APIRouter(prefix="/api/auth", tags=["administration"])
 
 
-def init_auth():
-    with connect() as db:
-        if getattr(db, "postgres", False):
-            db.execute("SELECT pg_advisory_xact_lock(7105012)")
-        db.executescript("""
-        CREATE TABLE IF NOT EXISTS admin_account (
-          id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password_hash TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS admin_sessions (
-          token_hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS login_failures (address TEXT NOT NULL, stamp REAL NOT NULL);
-        CREATE INDEX IF NOT EXISTS login_failure_time ON login_failures(stamp);
-        """)
-
-
-def password_hash(password):
-    salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
-    return salt.hex() + ":" + digest.hex()
-
-
-def verify(password, stored):
-    salt, digest = stored.split(":")
-    actual = hashlib.scrypt(
-        password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1
-    )
-    return hmac.compare_digest(actual.hex(), digest)
-
-
 def identity(request):
     token = request.cookies.get(COOKIE, "")
     if not token or len(token) > 128:
         return None
-    row = one(
-        "SELECT token_hash,csrf,expires,username FROM admin_sessions CROSS JOIN admin_account WHERE token_hash=? AND expires>?",
+    return one(
+        "SELECT s.token_hash,s.csrf,s.expires,u.id AS user_id,u.username,u.role FROM admin_user_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>? AND u.enabled=1",
         (hashlib.sha256(token.encode()).hexdigest(), time.time()),
     )
-    return row
 
 
 def same_origin(request):
@@ -62,60 +35,103 @@ class Login(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class NewUser(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal["owner", "admin"] = "admin"
+
+
+class Setup(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+    token: str = Field(min_length=1, max_length=128)
+
+
 class Credentials(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(default="", max_length=128)
 
 
+class UserUpdate(BaseModel):
+    version: int = Field(ge=1)
+    role: Literal["owner", "admin"] | None = None
+    enabled: bool | None = None
+    password: str = Field(default="", max_length=128)
+
+
 def bootstrap(username, password):
-    Credentials(current_password=password, username=username, password=password)
-    if len(password) < 8:
-        raise ValueError("密码至少 8 位")
+    """Local first-user initialization only; never overwrite an existing account."""
+    NewUser(username=username, password=password)
     init_auth()
-    digest = password_hash(password)
-    with connect() as db:
-        db.execute(
-            "INSERT INTO admin_account VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET username=excluded.username,password_hash=excluded.password_hash",
-            (username, digest),
-        )
-        db.execute("DELETE FROM admin_sessions")
+    return accounts.create(username, password)
 
 
-@router.post("/login")
-def login(data: Login, request: Request, response: Response):
+def attempt(request):
     if not same_origin(request):
-        raise HTTPException(403, "请从本站后台登录")
+        raise HTTPException(403, "请从本站后台操作")
     address = request.client.host if request.client else "unknown"
     current = time.time()
     with connect() as db:
+        accounts.lock(db)
         db.execute("DELETE FROM login_failures WHERE stamp<?", (current - 300,))
-        db.execute("DELETE FROM admin_sessions WHERE expires<?", (current,))
+        db.execute("DELETE FROM admin_user_sessions WHERE expires<?", (current,))
         failures = db.execute(
             "SELECT count(*) FROM login_failures WHERE address=?", (address,)
         ).fetchone()[0]
         if failures >= 10:
-            raise HTTPException(429, "登录尝试过多，请 5 分钟后重试")
-    account = one("SELECT * FROM admin_account WHERE id=1")
-    # A dummy hash keeps unknown-account verification on the same expensive path.
+            raise HTTPException(429, "尝试过多，请 5 分钟后重试")
+        # Reserve the attempt before password verification, including parallel requests.
+        db.execute("INSERT INTO login_failures VALUES (?,?)", (address, current))
+    return address
+
+
+@router.get("/setup-status")
+def setup_status():
+    return {"initialized": accounts.initialized()}
+
+
+@router.post("/setup", status_code=201)
+def setup(data: Setup, request: Request):
+    address = attempt(request)
+    user = accounts.create(data.username, data.password, token=data.token)
+    with connect() as db:
+        db.execute("DELETE FROM login_failures WHERE address=?", (address,))
+    return {
+        "ok": True,
+        "username": user["username"],
+        "message": "初始化完成，请登录后台",
+    }
+
+
+@router.post("/login")
+def login(data: Login, request: Request, response: Response):
+    address = attempt(request)
+    account = one(
+        "SELECT * FROM admin_users WHERE username_key=?", (data.username.lower(),)
+    )
     valid = verify(
         data.password,
         account["password_hash"] if account else "00" * 16 + ":" + "00" * 64,
     )
-    if (
-        not account
-        or not valid
-        or not hmac.compare_digest(data.username.encode(), account["username"].encode())
-    ):
-        with connect() as db:
-            db.execute("INSERT INTO login_failures VALUES (?,?)", (address, current))
+    if not account or not valid or not account["enabled"]:
         raise HTTPException(401, "用户名或密码不正确")
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    expires = current + TTL
+    expires = time.time() + TTL
     with connect() as db:
+        accounts.lock(db)
+        latest = db.execute(
+            "SELECT * FROM admin_users WHERE id=?", (account["id"],)
+        ).fetchone()
+        if (
+            not latest
+            or not latest["enabled"]
+            or latest["version"] != account["version"]
+        ):
+            raise HTTPException(401, "账号已更新，请重新登录")
         db.execute(
-            "INSERT INTO admin_sessions VALUES (?,?,?)",
-            (hashlib.sha256(token.encode()).hexdigest(), csrf, expires),
+            "INSERT INTO admin_user_sessions VALUES (?,?,?,?)",
+            (hashlib.sha256(token.encode()).hexdigest(), account["id"], csrf, expires),
         )
         db.execute("DELETE FROM login_failures WHERE address=?", (address,))
     response.set_cookie(
@@ -129,7 +145,9 @@ def login(data: Login, request: Request, response: Response):
     )
     return {
         "authenticated": True,
+        "user_id": account["id"],
         "username": account["username"],
+        "role": account["role"],
         "csrf": csrf,
         "expires": expires,
     }
@@ -140,7 +158,11 @@ def session(request: Request):
     user = request.state.admin
     return {
         "authenticated": bool(user),
-        **({k: user[k] for k in ("username", "csrf", "expires")} if user else {}),
+        **(
+            {k: user[k] for k in ("user_id", "username", "role", "csrf", "expires")}
+            if user
+            else {}
+        ),
     }
 
 
@@ -148,7 +170,7 @@ def session(request: Request):
 def logout(request: Request, response: Response):
     with connect() as db:
         db.execute(
-            "DELETE FROM admin_sessions WHERE token_hash=?",
+            "DELETE FROM admin_user_sessions WHERE token_hash=?",
             (request.state.admin["token_hash"],),
         )
     response.delete_cookie(COOKIE, path="/api")
@@ -157,25 +179,41 @@ def logout(request: Request, response: Response):
 
 @router.put("/credentials")
 def credentials(data: Credentials, request: Request, response: Response):
-    account = one("SELECT * FROM admin_account WHERE id=1")
-    if not verify(data.current_password, account["password_hash"]):
-        raise HTTPException(403, "当前密码不正确")
     if data.password and len(data.password) < 8:
         raise HTTPException(422, "新密码至少 8 位")
-    digest = password_hash(data.password) if data.password else account["password_hash"]
-    with connect() as db:
-        db.execute(
-            "UPDATE admin_account SET username=?,password_hash=? WHERE id=1",
-            (data.username, digest),
-        )
-        db.execute("DELETE FROM admin_sessions")
-        audit(
-            db,
-            "admin",
-            "1",
-            {"username": account["username"]},
-            {"username": data.username},
-            "更新后台账号并撤销所有登录会话",
-        )
+    accounts.change(
+        request.state.admin["user_id"],
+        username=data.username,
+        password=data.password,
+        current_password=data.current_password,
+    )
     response.delete_cookie(COOKIE, path="/api")
-    return {"ok": True, "message": "账号已更新，请重新登录"}
+    return {"ok": True, "message": "账号已更新，请重新登录；其他用户不受影响"}
+
+
+@router.get("/users")
+def list_users():
+    return {
+        "items": rows(
+            "SELECT id,username,role,enabled,version,created_at,updated_at FROM admin_users ORDER BY created_at,id"
+        )
+    }
+
+
+@router.post("/users", status_code=201)
+def create_user(data: NewUser, request: Request):
+    return accounts.create(
+        data.username,
+        data.password,
+        role=data.role,
+        actor_id=request.state.admin["user_id"],
+    )
+
+
+@router.patch("/users/{user_id}")
+def update_user(user_id: str, data: UserUpdate, request: Request):
+    if data.password and len(data.password) < 8:
+        raise HTTPException(422, "新密码至少 8 位")
+    return accounts.change(
+        user_id, **data.model_dump(), actor_id=request.state.admin["user_id"]
+    )

@@ -31,10 +31,12 @@ async def authenticate(request: Request, call_next):
         return await storage_unavailable(request, exc)
     if (
         path.startswith("/api/")
-        and access_for(path, method) == "admin"
+        and access_for(path, method) in {"admin", "owner"}
         and not request.state.admin
     ):
         return JSONResponse({"detail": "请登录后台管理"}, status_code=401)
+    if access_for(path, method) == "owner" and request.state.admin["role"] != "owner":
+        return JSONResponse({"detail": "仅账号管理员可以管理用户"}, status_code=403)
     if (
         request.state.admin
         and method not in ("GET", "HEAD", "OPTIONS")
@@ -71,6 +73,12 @@ async def storage_unavailable(request, exc):
 
 def install_security(app):
     app.middleware("http")(authenticate)
+    from ..accounts import AccountError
+
+    async def account_error(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+
+    app.add_exception_handler(AccountError, account_error)
     app.add_exception_handler(ValueError, value_error)
     for error in STORAGE_ERRORS:
         app.add_exception_handler(error, storage_unavailable)

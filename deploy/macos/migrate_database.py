@@ -11,7 +11,7 @@ def migrate(database, source_root, target_root, benchmark=None):
     with sqlite3.connect(database) as db:
         tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
         for table in tables:
-            if table == "audit":  # Preserve the historical audit evidence verbatim.
+            if table == "audit" or table.startswith(("admin_", "login_")):  # Preserve the historical audit evidence verbatim.
                 continue
             columns = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")') if r[2].upper() == "TEXT"]
             for column in columns:
@@ -35,8 +35,9 @@ def migrate(database, source_root, target_root, benchmark=None):
         db.execute("DELETE FROM state WHERE key IN ('edge','npu','llm','edge-benchmark','worker','collector') OR key LIKE 'collector:%'")
         if benchmark:
             db.execute("INSERT OR REPLACE INTO state VALUES ('edge-benchmark',?)", (json.dumps(benchmark),))
-        if "admin_sessions" in tables:
-            db.execute("DELETE FROM admin_sessions")
+        for table in ("admin_sessions", "admin_user_sessions", "admin_setup"):
+            if table in tables:
+                db.execute(f"DELETE FROM {table}")
         db.execute("UPDATE jobs SET status='failed',error='服务器迁移时任务中断，请重试' WHERE status='running'")
         counts = {t: db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in ("stations", "events", "picks", "jobs", "audit")}
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

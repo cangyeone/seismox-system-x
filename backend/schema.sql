@@ -90,3 +90,16 @@ CREATE TABLE IF NOT EXISTS capture_file_pins (
  message_id TEXT NOT NULL REFERENCES outbox(id) ON DELETE CASCADE, path TEXT NOT NULL,
  PRIMARY KEY(message_id,path));
 CREATE INDEX IF NOT EXISTS capture_pin_path ON capture_file_pins(path);
+
+CREATE TABLE IF NOT EXISTS admin_users (
+ id TEXT PRIMARY KEY, username TEXT NOT NULL, username_key TEXT NOT NULL UNIQUE,
+ password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','admin')),
+ enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+ version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_user_sessions (
+ token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES admin_users(id),
+ csrf TEXT NOT NULL, expires REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS admin_user_session_owner ON admin_user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS admin_user_session_expiry ON admin_user_sessions(expires);
+CREATE TABLE IF NOT EXISTS admin_setup (
+ id INTEGER PRIMARY KEY CHECK(id=1), token_hash TEXT NOT NULL, expires REAL NOT NULL);

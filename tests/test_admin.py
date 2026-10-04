@@ -156,11 +156,11 @@ def test_credentials_change_revokes_all_sessions_and_never_stores_plaintext(clie
         == 401
     )
     login(client, "next-admin", "new-password")
-    stored = one("SELECT password_hash FROM admin_account")["password_hash"]
+    stored = one("SELECT password_hash FROM admin_users")["password_hash"]
     assert "new-password" not in stored
     assert "new-password" not in json.dumps(one("SELECT * FROM audit"))
     with connect() as db:
-        db.execute("UPDATE admin_sessions SET expires=?", (time.time() - 1,))
+        db.execute("UPDATE admin_user_sessions SET expires=?", (time.time() - 1,))
     assert client.get("/api/settings").status_code == 401
 
 

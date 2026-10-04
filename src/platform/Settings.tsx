@@ -1,3 +1,5 @@
+import Users from "./Users";
+import type { AdminSession } from "./auth";
 import Monitoring from "./Monitoring";
 import StorageStatus from "./StorageStatus";
 import { useEffect, useState } from "react";
@@ -210,7 +212,8 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false),
-    [username, setUsername] = useState("");
+    [username, setUsername] = useState(""),
+    [session, setSession] = useState<AdminSession | null>(null);
   const load = () =>
     api<Config>("/settings")
       .then((c) => {
@@ -221,9 +224,10 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
       .catch((e) => setError(e.message));
   useEffect(() => {
     load();
-    api<{ username: string }>("/auth/session").then((s) =>
-      setUsername(s.username),
-    );
+    api<AdminSession>("/auth/session").then((s) => {
+      setUsername(s.username || "");
+      setSession(s);
+    }).catch(e => setError(e.message));
   }, []);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -452,13 +456,14 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
           </div>
         </form>
       )}
+      <Users session={session} />
       <section className="panel admin-section credentials-panel">
         <div className="panel-head">
           <h3>
             <ShieldCheck size={17} />
-            后台账号
+            我的账号
           </h3>
-          <span>更新后撤销所有登录会话</span>
+          <span>更新后仅撤销我的登录会话</span>
         </div>
         <form
           className="admin-credentials"

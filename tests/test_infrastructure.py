@@ -408,7 +408,14 @@ def test_sqlite_to_postgres_preserves_new_contract_state(database, monkeypatch):
         local.setattr(settings, "queue_backend", "local")
         db.init_db()
         init_auth()
+        from backend.auth import bootstrap
+
+        user = bootstrap("migrated-owner", "fixture-password")
         with db.connect() as con:
+            con.execute(
+                "INSERT INTO admin_user_sessions VALUES (?,?,?,?)",
+                ("old-session", user["id"], "old-csrf", 9999999999),
+            )
             con.execute(
                 "INSERT INTO events(id,origin_time,latitude,longitude,depth_km,source,updated_at) VALUES ('migration-event','2026-10-04T00:00:00Z',0,0,1,'test','now')"
             )
@@ -427,3 +434,22 @@ def test_sqlite_to_postgres_preserves_new_contract_state(database, monkeypatch):
     assert report["tables"]["job_artifacts"]["rows"] == 1
     assert report["tables"]["outbox"]["rows"] == 1
     assert db.one("SELECT owner FROM job_claims")["owner"] == "node"
+    assert db.one("SELECT username,role FROM admin_users") == {
+        "username": "migrated-owner",
+        "role": "owner",
+    }
+    assert not db.rows("SELECT * FROM admin_user_sessions")
+    assert report["sessions_revoked"]
+
+
+def test_postgres_accounts_legacy_upgrade(database, monkeypatch):
+    from test_accounts import legacy_upgrade_invariants
+
+    monkeypatch.setattr(settings, "auto_sync", False)
+    legacy_upgrade_invariants()
+
+
+def test_postgres_accounts_concurrency(database):
+    from test_accounts import race_invariants
+
+    race_invariants()
