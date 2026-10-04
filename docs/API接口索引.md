@@ -1,0 +1,336 @@
+# HTTP 接口索引
+
+由 `scripts/export_api.py` 生成，请勿手工修改。请求字段、类型和约束见 [OpenAPI](openapi.json)，鉴权、返回结构和调用例子见 [API开发手册](API开发手册.md)。
+
+## GET `/api/admin/diagnostics`
+
+模块 `api` · 权限 `admin` · 操作 `diagnostics_api_admin_diagnostics_get`
+
+最近脱敏诊断：entries,scope,notice；最多 200 条，含 request_id、模块、HTTP 状态、耗时或守护恢复记录。轮转日志不替代科学修改审计。
+
+- `limit`：query，可选，`{"type": "integer", "maximum": 200, "minimum": 1, "default": 100, "title": "Limit"}`
+
+## GET `/api/admin/health`
+
+模块 `api` · 权限 `admin` · 操作 `services_health_api_admin_health_get`
+
+管理员健康快照：status,services,shards,queues,scientific_jobs,disk_free_gb,disk_low；degraded 仍返回 200。
+
+
+## POST `/api/analysis`
+
+模块 `analysis` · 权限 `conditional` · 操作 `analysis_api_analysis_post`
+
+返回 statistics 与分析说明（详见开发手册）；use_llm=false 可公开统计，true 必须管理员；模型不可用 502，不篡改目录。
+
+- JSON 请求体：`#/components/schemas/AnalysisInput`
+
+## GET `/api/analysis/report`
+
+模块 `analysis` · 权限 `public` · 操作 `catalog_report_api_analysis_report_get`
+
+GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。
+
+- `days`：query，可选，`{"type": "integer", "default": 7, "title": "Days"}`
+- `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
+
+## POST `/api/analysis/report`
+
+模块 `analysis` · 权限 `public` · 操作 `catalog_report_api_analysis_report_post`
+
+GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。
+
+- `days`：query，可选，`{"type": "integer", "default": 7, "title": "Days"}`
+- `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
+
+## PUT `/api/auth/credentials`
+
+模块 `review` · 权限 `admin` · 操作 `credentials_api_auth_credentials_put`
+
+校验 current_password，更新用户名/可选新密码并撤销全部会话；返回 ok,message。不记录密码。
+
+- JSON 请求体：`#/components/schemas/Credentials`
+
+## POST `/api/auth/login`
+
+模块 `review` · 权限 `public` · 操作 `login_api_auth_login_post`
+
+返回 authenticated,username,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。
+
+- JSON 请求体：`#/components/schemas/Login`
+
+## POST `/api/auth/logout`
+
+模块 `review` · 权限 `admin` · 操作 `logout_api_auth_logout_post`
+
+撤销当前会话并删除 Cookie，返回 {ok:true}。
+
+
+## GET `/api/auth/session`
+
+模块 `review` · 权限 `public` · 操作 `session_api_auth_session_get`
+
+返回 authenticated；已登录还含 username,csrf,expires。匿名访问不会自动创建管理员。
+
+
+## GET `/api/broadcast/events/{eid}/brief`
+
+模块 `api` · 权限 `public` · 操作 `broadcast_brief_api_broadcast_events__eid__brief_get`
+
+GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
+## POST `/api/broadcast/events/{eid}/brief`
+
+模块 `api` · 权限 `public` · 操作 `broadcast_brief_api_broadcast_events__eid__brief_post`
+
+GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
+## GET `/api/broadcast/events/{eid}/waves`
+
+模块 `waveforms` · 权限 `public` · 操作 `broadcast_waves_api_broadcast_events__eid__waves_get`
+
+GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready/deferred/unavailable，ready 包含 waves；无数据时明确不可用，不生成模拟波形。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
+## POST `/api/broadcast/events/{eid}/waves`
+
+模块 `waveforms` · 权限 `public` · 操作 `broadcast_waves_api_broadcast_events__eid__waves_post`
+
+GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready/deferred/unavailable，ready 包含 waves；无数据时明确不可用，不生成模拟波形。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
+## GET `/api/broadcast/feed`
+
+模块 `api` · 权限 `public` · 操作 `broadcast_feed_api_broadcast_feed_get`
+
+实时演播列表：events,notices,cursor,sources；after 使用上次 cursor 增量读取通知；事件列表每次刷新。
+
+- `after`：query，可选，`{"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}], "title": "After"}`
+
+## GET `/api/catalog/export`
+
+模块 `api` · 权限 `public` · 操作 `export_catalog_api_catalog_export_get`
+
+返回 CSV 文件或 QuakeML XML，筛选条件与目录相同；QuakeML 深度单位米，JSON Event.depth_km 单位千米。
+
+- `format`：query，可选，`{"type": "string", "default": "csv", "title": "Format"}`
+- `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
+- `status`：query，可选，`{"type": "string", "default": "all", "title": "Status"}`
+- `q`：query，可选，`{"type": "string", "default": "", "title": "Q"}`
+- `monitored`：query，可选，`{"type": "boolean", "default": false, "title": "Monitored"}`
+
+## GET `/api/edge/status`
+
+模块 `api` · 权限 `admin` · 操作 `edge_status_api_edge_status_get`
+
+管理员推理状态：enabled,backend,edge,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。
+
+
+## GET `/api/events`
+
+模块 `api` · 权限 `public` · 操作 `list_events_api_events_get`
+
+分页目录：{items:[Event],total}，按 origin_time 降序；公开 provenance 仅保留科学来源。
+
+- `q`：query，可选，`{"type": "string", "default": "", "title": "Q"}`
+- `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
+- `status`：query，可选，`{"type": "string", "default": "all", "title": "Status"}`
+- `limit`：query，可选，`{"type": "integer", "maximum": 1000, "minimum": 1, "default": 200, "title": "Limit"}`
+- `offset`：query，可选，`{"type": "integer", "minimum": 0, "default": 0, "title": "Offset"}`
+- `monitored`：query，可选，`{"type": "boolean", "default": false, "title": "Monitored"}`
+
+## POST `/api/events`
+
+模块 `review` · 权限 `admin` · 操作 `create_event_api_events_post`
+
+人工录入历史事件，返回 Event；id 前缀 manual:，source/status=manual。请求超时后先查询核对，不能盲目重放。
+
+- JSON 请求体：`#/components/schemas/EventInput`
+
+## GET `/api/events/{eid}`
+
+模块 `api` · 权限 `public` · 操作 `event_detail_api_events__eid__get`
+
+Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[]、无 picks.waveform_path；管理员可查看证据路径。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
+## PATCH `/api/events/{eid}`
+
+模块 `review` · 权限 `admin` · 操作 `edit_event_api_events__eid__patch`
+
+全量 EventEdit + 当前 version + reason；成功返回 Event，version 加一并写审计；旧版本 409，刷新后人工合并。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/EventEdit`
+
+## POST `/api/events/{eid}/magnitude`
+
+模块 `review` · 权限 `admin` · 操作 `magnitude_job_api_events__eid__magnitude_post`
+
+提交震级任务，202 返回 {id,status:queued}；region=R11…R15，状态从 /api/jobs 读取。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/MagnitudeInput`
+
+## POST `/api/events/{eid}/picks`
+
+模块 `review` · 权限 `admin` · 操作 `add_pick_api_events__eid__picks_post`
+
+人工标注 P/S/Pg/Sg/Pn/Sn，返回 {id}；重复 409，台站不存在 422；更新事件版本、震相数和审计。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/PickInput`
+
+## POST `/api/events/{eid}/relocate`
+
+模块 `review` · 权限 `admin` · 操作 `relocate_job_api_events__eid__relocate_post`
+
+提交定位任务，202 返回 {id,status:queued}；算法、速度模型和质量结果进入目录与证据。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/LocationInput`
+
+## GET `/api/health`
+
+模块 `api` · 权限 `public` · 操作 `health_api_health_get`
+
+进程存活：status/time/version；公网网关另返回 module=display。不能代表数据新鲜度。
+
+
+## POST `/api/internal/llm`
+
+模块 `analysis` · 权限 `relay` · 操作 `relay_model_api_internal_llm_post`
+
+兼容的服务端专用转发，需要 X-SeismicX-Relay；返回 payload,model,output_limit。输入 system+user 两条消息，总预算严格小于 7900；非公开自由代理。
+
+- JSON 请求体：`#/components/schemas/ModelRelayInput`
+
+## GET `/api/jobs`
+
+模块 `review` · 权限 `admin` · 操作 `jobs_api_jobs_get`
+
+最近 50 个任务数组：id,kind,payload,status,progress,result,error,created_at,updated_at。payload/result 为 JSON 字符串；状态 queued/running/completed/failed。
+
+
+## POST `/api/jobs/detect`
+
+模块 `review` · 权限 `admin` · 操作 `detect_job_api_jobs_detect_post`
+
+提交检测/关联任务，202 返回 {id,status:queued}；随后 GET /api/jobs。最多 32 站、1800 秒。
+
+- JSON 请求体：`#/components/schemas/WindowInput`
+
+## GET `/api/map/tiles/{kind}/{z}/{x}/{y}`
+
+模块 `api` · 权限 `public` · 操作 `map_tile_api_map_tiles__kind___z___x___y__get`
+
+返回缓存的影像/地形瓦片二进制，kind 与范围见参数；保留 Content-Type/Cache-Control。不是 JSON。
+
+- `kind`：path，必填，`{"type": "string", "title": "Kind"}`
+- `z`：path，必填，`{"type": "integer", "title": "Z"}`
+- `x`：path，必填，`{"type": "integer", "title": "X"}`
+- `y`：path，必填，`{"type": "integer", "title": "Y"}`
+
+## GET `/api/overview`
+
+模块 `api` · 权限 `public` · 操作 `overview_api_overview_get`
+
+公开概览：platform_name,stations,enabled,online,events_24h,candidates,latency_s,sources,collector,worker,edge,time。
+
+
+## DELETE `/api/picks/{pid}`
+
+模块 `review` · 权限 `admin` · 操作 `remove_pick_api_picks__pid__delete`
+
+必须提供当前 version 与 reason 查询参数；返回 {deleted:pid}，删除和事件计数/版本/审计同事务。
+
+- `pid`：path，必填，`{"type": "string", "title": "Pid"}`
+- `version`：query，必填，`{"type": "integer", "title": "Version"}`
+- `reason`：query，必填，`{"type": "string", "minLength": 2, "maxLength": 500, "title": "Reason"}`
+
+## PATCH `/api/picks/{pid}`
+
+模块 `review` · 权限 `admin` · 操作 `edit_pick_api_picks__pid__patch`
+
+PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联事件回到 candidate。
+
+- `pid`：path，必填，`{"type": "string", "title": "Pid"}`
+- JSON 请求体：`#/components/schemas/PickInput`
+
+## GET `/api/ready`
+
+模块 `api` · 权限 `public` · 操作 `readiness_api_ready_get`
+
+数据库可读：status=ready,time；失败为 503。外部数据源和模型不可用不阻止就绪。
+
+
+## GET `/api/settings`
+
+模块 `review` · 权限 `admin` · 操作 `configuration_api_settings_get`
+
+后台配置：runtime,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity,retention_days,disk_limit_gb。密钥不会返回。
+
+
+## PUT `/api/settings`
+
+模块 `review` · 权限 `admin` · 操作 `update_configuration_api_settings_put`
+
+保存 UpdateConfig，返回运行配置，修改写审计；模型 provider 切换需显式配置，故障不自动转在线模型。
+
+- JSON 请求体：`#/components/schemas/UpdateConfig`
+
+## GET `/api/stations`
+
+模块 `api` · 权限 `public` · 操作 `list_stations_api_stations_get`
+
+台站数组：id,network,station,location,channel,latitude,longitude,elevation_m,name,provider,enabled,last_sample,last_received,latency_s,status,error。状态 disabled/online/stale/waiting。
+
+
+## POST `/api/stations`
+
+模块 `review` · 权限 `admin` · 操作 `add_station_api_stations_post`
+
+创建台站并审计，返回台站字段及 id/updated_at；id=网络.台站.位置。重复 409。
+
+- JSON 请求体：`#/components/schemas/StationInput`
+
+## PATCH `/api/stations/{sid}`
+
+模块 `review` · 权限 `admin` · 操作 `edit_station_api_stations__sid__patch`
+
+全量提交 StationInput，虽为 PATCH 仍需必填字段。返回 id 和提交字段；不能修改标识，修改与审计同一事务。
+
+- `sid`：path，必填，`{"type": "string", "title": "Sid"}`
+- JSON 请求体：`#/components/schemas/StationInput`
+
+## GET `/api/stream`
+
+模块 `api` · 权限 `public` · 操作 `stream_api_stream_get`
+
+SSE：每 5 秒 event: status，data 为 overview JSON。断线指数退避重连后重新拉取快照；不是持久事件总线。
+
+
+## POST `/api/sync`
+
+模块 `review` · 权限 `admin` · 操作 `sync_job_api_sync_post`
+
+提交外部目录/台站同步任务，202 返回 {id,status:queued}。
+
+
+## GET `/api/waveforms/{sid}`
+
+模块 `waveforms` · 权限 `public` · 操作 `waveform_api_waveforms__sid__get`
+
+返回真实波形显示包，见返回字典约定；points 400–6000，start/end 为带时区时间，窗口最多 1800 秒；不可用 502。
+
+- `sid`：path，必填，`{"type": "string", "title": "Sid"}`
+- `start`：query，必填，`{"type": "string", "title": "Start"}`
+- `end`：query，必填，`{"type": "string", "title": "End"}`
+- `points`：query，可选，`{"type": "integer", "maximum": 6000, "minimum": 400, "default": 1200, "title": "Points"}`

@@ -2,11 +2,11 @@
 
 import asyncio
 import secrets
-import re
 import sqlite3
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from ..config import settings
+from .policy import access_for
 
 
 async def authenticate(request: Request, call_next):
@@ -29,32 +29,9 @@ async def authenticate(request: Request, call_next):
         )
     except sqlite3.OperationalError as exc:
         return await storage_unavailable(request, exc)
-    public_read = method in ("GET", "HEAD") and (
-        path
-        in {
-            "/api/health",
-            "/api/ready",
-            "/api/overview",
-            "/api/stations",
-            "/api/events",
-            "/api/catalog/export",
-            "/api/stream",
-            "/api/auth/session",
-            "/api/broadcast/feed",
-            "/api/analysis/report",
-        }
-        or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
-        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
-        or re.fullmatch(r"/api/map/tiles/[^/]+/-?\d+/-?\d+/-?\d+", path)
-    )
-    public_post = method == "POST" and (
-        path in {"/api/auth/login", "/api/analysis", "/api/analysis/report"}
-        or relay
-        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
-    )
     if (
         path.startswith("/api/")
-        and not (public_read or public_post)
+        and access_for(path, method) == "admin"
         and not request.state.admin
     ):
         return JSONResponse({"detail": "请登录后台管理"}, status_code=401)

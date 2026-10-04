@@ -18,6 +18,7 @@ def create_app(role):
     from .http.registry import install_routes
     from .http.resources import resources
     from .http.security import install_security
+    from .http.trace import RequestTrace
 
     @asynccontextmanager
     async def lifespan(app):
@@ -102,4 +103,5 @@ def create_app(role):
             status_code=200 if ok else 503,
         )
 
+    app.add_middleware(RequestTrace, module=role)
     return app

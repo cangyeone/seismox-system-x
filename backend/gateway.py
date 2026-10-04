@@ -10,6 +10,8 @@ from .routing import service_for, port_for, ROLES
 from .web import mount_web
 from .liveness import beat
 from .http.admission import ModuleAdmission
+from .http.trace import RequestTrace
+from .version import VERSION
 
 HOP = {
     b"connection",
@@ -65,6 +67,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 mount_web(app)
 app.add_middleware(ModuleAdmission)
+app.add_middleware(RequestTrace, module="display")
 
 
 @app.middleware("http")
@@ -77,7 +80,7 @@ async def security_headers(request, call_next):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "module": "display", "version": "2.1.0"}
+    return {"status": "ok", "module": "display", "version": VERSION}
 
 
 @app.api_route(

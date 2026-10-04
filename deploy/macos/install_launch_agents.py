@@ -13,7 +13,7 @@ from backend.processes import application_commands, probe_for
 from backend.config import settings
 
 APP_SERVICES = tuple(application_commands("python"))
-SERVICES = (*APP_SERVICES, "model", "watchdog", "tunnel")
+SERVICES = (*APP_SERVICES, "model", "watchdog", "guardian", "tunnel")
 
 
 def commands(root, host="0.0.0.0", port=5012):
@@ -24,6 +24,13 @@ def commands(root, host="0.0.0.0", port=5012):
             python,
             "-m",
             "backend.watchdog",
+            "--config",
+            str(root / "config/watchdog.json"),
+        ],
+        "guardian": [
+            python,
+            "-m",
+            "backend.guardian",
             "--config",
             str(root / "config/watchdog.json"),
         ],
@@ -92,6 +99,8 @@ def main():
         help="Validate and print labels without restarting anything",
     )
     args = parser.parse_args()
+    if "watchdog" in args.services and "guardian" not in args.services:
+        args.services.append("guardian")
     if not 1 <= args.port <= 65535:
         parser.error("port must be 1–65535")
     if settings.service_base_port <= args.port <= settings.service_base_port + 3:
@@ -121,6 +130,7 @@ def main():
         watched.add("model")
     watch_config = {
         "data_dir": str(settings.data_dir),
+        "watchdog": {"label": f"{domain}/org.seismicx.watchdog"},
         "services": {
             name: {
                 "label": f"{domain}/org.seismicx.{name}",
@@ -154,7 +164,12 @@ def main():
         )
     ordered = sorted(
         args.services,
-        key=lambda name: {"storage": -1, "display": 1, "watchdog": 2}.get(name, 0),
+        key=lambda name: {
+            "storage": -1,
+            "display": 1,
+            "watchdog": 2,
+            "guardian": 3,
+        }.get(name, 0),
     )
     for service in ordered:
         label = f"org.seismicx.{service}"
@@ -179,6 +194,10 @@ def main():
             "StandardOutPath": str(root / "logs" / f"{service}.log"),
             "StandardErrorPath": str(root / "logs" / f"{service}.log"),
         }
+        if service == "guardian":
+            config.pop("KeepAlive")
+            config["StartInterval"] = 15
+            config["ProcessType"] = "Background"
         temporary = path.with_suffix(".plist.tmp")
         with temporary.open("wb") as handle:
             plistlib.dump(config, handle)

@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse, JSONResponse
 from ..config import settings
 from ..db import rows, one, now, state
 from .common import require_event
+from ..version import VERSION
 
 router = APIRouter()
 
@@ -65,7 +66,7 @@ def public_status(value):
 
 @router.get("/api/health")
 def health():
-    return {"status": "ok", "time": now(), "version": "2.1.0"}
+    return {"status": "ok", "time": now(), "version": VERSION}
 
 
 @router.get("/api/ready")
@@ -122,6 +123,13 @@ def overview():
         "worker": public_status(state("worker")),
         "time": now(),
     }
+
+
+@router.get("/api/admin/diagnostics")
+def diagnostics(limit: int = Query(100, ge=1, le=200)):
+    from ..diagnostics import recent
+
+    return recent(limit)
 
 
 @router.get("/api/broadcast/feed")
@@ -407,6 +415,6 @@ def api_documentation():
 
 @router.get("/api/admin/openapi.json", include_in_schema=False)
 def api_schema():
-    from .docs import schema
+    from .docs import contract
 
-    return schema()
+    return contract()

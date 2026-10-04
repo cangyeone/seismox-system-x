@@ -6,10 +6,11 @@ from .http.resources import resources as lifespan
 from .http.security import install_security
 from .routing import ROLES
 from .web import mount_web
+from .version import VERSION
 
 app = FastAPI(
     title="SeismicX 自动编目平台",
-    version="2.1.0",
+    version=VERSION,
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,

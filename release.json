@@ -1,0 +1,7 @@
+{
+  "version": "2.2.0",
+  "api_contract": 1,
+  "database_generation": 1,
+  "python": "3.12",
+  "upgrade_policy": "same-schema-and-dependencies"
+}

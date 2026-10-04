@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import httpx
 from .liveness import read, expired, beat
+from .telemetry import journal
 
 
 class RecoveryPolicy:
@@ -80,6 +81,16 @@ def main():
     data_dir = Path(config["data_dir"])
     policy = RecoveryPolicy()
     statuses = {}
+    target = data_dir / "watchdog-state.json"
+    try:
+        saved = json.loads(target.read_text())["services"]
+        statuses = {
+            name: value
+            for name, value in saved.items()
+            if name in config["services"] and isinstance(value, dict)
+        }
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
     with ThreadPoolExecutor(max_workers=12) as pool:
         while True:
             started = time.monotonic()
@@ -101,8 +112,21 @@ def main():
             for name, spec, pid, ok in pool.map(inspect, config["services"].items()):
                 value = {"pid": pid, "healthy": ok, "checked_at": time.time()}
                 previous = statuses.get(name, {})
-                value["restart_count"] = previous.get("restart_count", 0)
-                value["last_restart"] = previous.get("last_restart")
+                count = previous.get("restart_count", 0)
+                value["restart_count"] = (
+                    count if isinstance(count, int) and count >= 0 else 0
+                )
+                last = previous.get("last_restart")
+                value["last_restart"] = last if isinstance(last, (int, float)) else None
+                if previous.get("healthy") != ok:
+                    journal("watchdog").emit(
+                        {
+                            "event": "health_changed",
+                            "module": name,
+                            "healthy": ok,
+                            "service_pid": pid,
+                        }
+                    )
                 if policy.update(name, pid, ok):
                     # Never bootstrap an intentionally booted-out/stopped service.
                     try:
@@ -125,8 +149,15 @@ def main():
                             )
                     except (OSError, subprocess.TimeoutExpired):
                         value["restart_ok"] = False
+                    journal("watchdog").emit(
+                        {
+                            "event": "restart",
+                            "module": name,
+                            "old_pid": pid,
+                            "ok": value.get("restart_ok", False),
+                        }
+                    )
                 statuses[name] = value
-            target = data_dir / "watchdog-state.json"
             temp = target.with_suffix(".tmp")
             temp.write_text(
                 json.dumps({"checked_at": time.time(), "services": statuses})

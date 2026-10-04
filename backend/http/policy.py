@@ -1,0 +1,37 @@
+"""Access classification shared by enforcement and generated API documentation."""
+
+import re
+
+
+def access_for(path, method):
+    method = method.upper()
+    if path == "/api/internal/llm" and method == "POST":
+        return "relay"
+    if path == "/api/analysis" and method == "POST":
+        return "conditional"
+    if method in ("GET", "HEAD") and (
+        path
+        in {
+            "/api/health",
+            "/api/ready",
+            "/api/overview",
+            "/api/stations",
+            "/api/events",
+            "/api/catalog/export",
+            "/api/stream",
+            "/api/auth/session",
+            "/api/broadcast/feed",
+            "/api/analysis/report",
+        }
+        or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
+        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+        or re.fullmatch(r"/api/map/tiles/[^/]+/-?\d+/-?\d+/-?\d+", path)
+        or path == "/api/map/tiles/{kind}/{z}/{x}/{y}"
+    ):
+        return "public"
+    if method == "POST" and (
+        path in {"/api/auth/login", "/api/analysis/report"}
+        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+    ):
+        return "public"
+    return "admin"

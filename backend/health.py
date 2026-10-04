@@ -29,12 +29,16 @@ def snapshot():
     ]
     if settings.edge_enabled:
         names.append("edge")
-    if read("watchdog"):
-        names.append("watchdog")
+    for optional in ("watchdog", "guardian"):
+        if read(optional):
+            names.append(optional)
     for name in names:
         lease = read(name)
         value = state("collector-storage" if name == "storage" else name) or {}
-        age = max(0, time.monotonic() - lease["monotonic"]) if lease else None
+        try:
+            age = max(0, time.monotonic() - lease["monotonic"]) if lease else None
+        except (KeyError, TypeError):
+            age = None
         services[name] = {
             "status": "stale"
             if expired(lease, lease.get("pid") if lease else None)

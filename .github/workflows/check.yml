@@ -21,3 +21,4 @@ jobs:
           cache: pip
       - run: pip install fastapi httpx obspy numpy scipy pydantic-settings pytest pymseed
       - run: python -m pytest tests -q
+      - run: python scripts/export_api.py --check

@@ -1,6 +1,7 @@
 """Atomic, database-independent progress leases for local process supervision."""
 
 import json
+import math
 import os
 import re
 import time
@@ -28,20 +29,22 @@ def beat(name, ttl=30, **details):
 
 def read(name, data_dir=None):
     try:
-        return json.loads(
+        value = json.loads(
             (
                 (data_dir or settings.data_dir) / "heartbeats" / (name + ".json")
             ).read_text()
         )
+        return value if isinstance(value, dict) else None
     except (OSError, ValueError):
         return None
 
 
 def expired(value, pid, clock=None):
-    if not value or value.get("pid") != pid:
+    if not isinstance(value, dict) or not pid or value.get("pid") != pid:
         return True
     try:
         age = (time.monotonic() if clock is None else clock) - value["monotonic"]
-        return age < 0 or age > value["ttl"]
+        ttl = value["ttl"]
+        return not (math.isfinite(age) and math.isfinite(ttl) and 0 <= age <= ttl)
     except (KeyError, TypeError):
         return True

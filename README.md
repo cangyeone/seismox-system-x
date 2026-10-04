@@ -4,6 +4,8 @@ Python 为核心的地震监测与自动编目系统：全球公共台站与地�
 
 **首次安装、使用、升级和备份，请从 [运行与部署说明](docs/运行与部署说明.md) 开始。** 推荐 Apple Silicon Mac：Metal 运行 PNSN，MLX 运行 Qwen3-4B-MLX-4bit；普通电脑支持 CPU。Mac 部署记录见 [Mac mini 部署](docs/macos-deployment.md)。
 
+生产更新使用 [受校验的发布与回滚流程](docs/生产可靠性与发布.md)。后续开发从 [API 开发手册](docs/API开发手册.md)、[完整接口索引](docs/API接口索引.md) 和 [OpenAPI 契约](docs/openapi.json) 开始；CI 检查接口文档与代码是否一致。
+
 这是可运行的本地/单机部署版本。全球台网的地图与波形接入已经实现；自动定位使用**区域模型**，必须按区域分组并验证速度模型。自动产物始终标为候选，不把外部 USGS 目录当作本系统检测结果。
 
 ## 快速启动
