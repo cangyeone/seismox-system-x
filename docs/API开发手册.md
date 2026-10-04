@@ -1,6 +1,6 @@
 # API 开发手册
 
-本手册对应 2.2.0。完整的 **40 个 HTTP 操作**见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
+本手册对应 3.3.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
 
 ## 入口与边界
 
@@ -130,3 +130,7 @@ PostgreSQL、采集存储、三类 JetStream 消息、事务提交与 ACK 顺序
 新增管理员只读 `GET /api/admin/pipeline`，返回 `contracts/database/queue/storage/backfill/workers`，供诊断补取和分布式任务领取；字段不含连接口令。HTTP 操作总数为 42，完整模式由 OpenAPI 生成。
 
 数据库、消息与对象存储的 Python Protocol、回执语义、消息分区键、工作租约和切换条件见 [1.8 万台扩展与接口契约](18000台站扩展与接口契约.md)。新增后端必须运行同一故障契约测试，不能仅通过“连接成功”验收。目录事务与 outbox/inbox 必须保持原子性；模型、I/O 和存储上传不能放进数据库长事务。
+
+## 连续滑窗拾取（3.3）
+
+后台配置新增 `picking` 分组，支持固定窗口、步长、批量、差分、目标采样率/原始采样模式。采样时钟、检查点、固定水位、独立关联进程和 `/api/edge/status` 增量字段详见 [连续滑窗与批量拾取](连续滑窗与批量拾取.md)。

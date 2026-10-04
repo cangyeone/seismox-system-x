@@ -145,6 +145,7 @@ def upgrade(root, revision, expect, apply=False, expand_schema=False):
                     "review",
                     "edge",
                     "bus-association",
+                    "edge-association",
                 }
                 for name in services:
                     if name in ingress:

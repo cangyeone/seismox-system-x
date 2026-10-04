@@ -1,4 +1,5 @@
 import { AdminContext, type AdminSession } from "./platform/auth";
+import { version } from "../package.json";
 import { setCSRF } from "./platform/api";
 import StationsPage from "./platform/StationsPage";
 import OverviewPage from "./platform/OverviewPage";
@@ -245,7 +246,7 @@ export default function App() {
             <div className="mini-wave">╱╲╱╲│╱╲╱</div>
             <span>从连续波形，到地震目录</span>
             <small>
-              SEISMIC X <span>v2.1</span>
+              SEISMIC X <span>v{version}</span>
             </small>
           </div>
         </aside>

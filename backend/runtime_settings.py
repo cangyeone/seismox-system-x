@@ -19,6 +19,51 @@ class Phase(StrictModel):
     s_threshold: float = Field(0.35, ge=0.1, le=1)
 
 
+class Picking(StrictModel):
+    window_samples: int = Field(
+        default_factory=lambda: settings.pick_window_samples, ge=1024, le=40960
+    )
+    step_samples: int = Field(
+        default_factory=lambda: settings.pick_step_samples, ge=1, le=40960
+    )
+    min_gap_samples: int = Field(
+        default_factory=lambda: settings.pick_min_gap_samples, ge=1, le=3000
+    )
+    batch_size: int = Field(
+        default_factory=lambda: settings.pick_batch_size, ge=1, le=64
+    )
+    use_diff: bool = Field(
+        default_factory=lambda: settings.pick_use_diff
+        if settings.inference_backend != "bm1684x"
+        else False
+    )
+    sampling_mode: Literal["resample", "native"] = Field(
+        default_factory=lambda: settings.pick_sampling_mode
+    )
+    sample_rate_hz: float = Field(
+        default_factory=lambda: settings.pick_sample_rate_hz, ge=1, le=1000
+    )
+    poll_seconds: float = Field(
+        default_factory=lambda: settings.pick_poll_seconds, ge=0.2, le=10
+    )
+    max_windows_per_station: int = Field(
+        default_factory=lambda: settings.pick_max_windows_per_station, ge=1, le=16
+    )
+
+    @model_validator(mode="after")
+    def coherent(self):
+        from .edge.sliding import WindowSpec
+
+        WindowSpec(self.window_samples, self.step_samples, self.min_gap_samples)
+        if settings.inference_backend == "bm1684x" and (
+            self.window_samples != 10240 or self.use_diff
+        ):
+            raise ValueError(
+                "现有 BM1684X BModel 仅支持 10240 点原始分支；批量 diff JIT 请使用 CPU / Metal"
+            )
+        return self
+
+
 class Association(StrictModel):
     search_radius_deg: float = Field(0.5, ge=0.1, le=2)
     max_depth_km: float = Field(20, ge=2, le=100)
@@ -142,7 +187,7 @@ class System(StrictModel):
         ):
             raise ValueError("选择在线演播模型前，请填写在线模型接口和名称")
         if self.edge_interval_seconds > self.edge_window_seconds - 30:
-            raise ValueError("推理窗口必须至少比周期长 30 秒，以保持连续覆盖")
+            raise ValueError("关联时间窗必须至少比关联周期长 30 秒")
         if self.llm_output_tokens > self.llm_context_tokens // 2:
             raise ValueError("模型输出预算不能超过上下文的一半")
         return self
@@ -150,6 +195,7 @@ class System(StrictModel):
 
 class RuntimeConfig(StrictModel):
     storage: StoragePolicy = Field(default_factory=StoragePolicy)
+    picking: Picking = Field(default_factory=Picking)
     phase: Phase = Field(default_factory=Phase)
     association: Association = Field(default_factory=Association)
     location: Location = Field(default_factory=Location)
@@ -176,6 +222,8 @@ def refresh():
     result = snapshot()
     for key, value in result["config"]["system"].items():
         setattr(settings, key, value)
+    for key, value in result["config"]["picking"].items():
+        setattr(settings, "pick_" + key, value)
     return result
 
 
@@ -193,8 +241,9 @@ def save(data: UpdateConfig, username):
         if old["revision"] != data.revision:
             raise HTTPException(409, "配置已被其他会话修改，请重新载入后保存")
         updated_config = data.config.model_dump()
-        if "storage" not in data.config.model_fields_set and "storage" in old["config"]:
-            updated_config["storage"] = old["config"]["storage"]
+        for group in ("storage", "picking"):
+            if group not in data.config.model_fields_set and group in old["config"]:
+                updated_config[group] = old["config"][group]
         result = {
             "revision": old["revision"] + 1,
             "config": updated_config,

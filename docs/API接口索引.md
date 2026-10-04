@@ -143,7 +143,7 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 
 模块 `api` · 权限 `admin` · 操作 `edge_status_api_edge_status_get`
 
-管理员推理状态：enabled,backend,edge,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。
+管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、已预热/预热台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。
 
 
 ## GET `/api/events`
@@ -289,7 +289,7 @@ PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联
 
 模块 `review` · 权限 `admin` · 操作 `configuration_api_settings_get`
 
-后台配置：runtime（含 storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。
+后台配置：runtime（含 picking 连续批量滑窗/目标或原始采样率，storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。picking 默认 10240 点窗口、1024 点步长、100 Hz 重采样、原始+差分批量；native 禁止重采样。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。
 
 
 ## PUT `/api/settings`

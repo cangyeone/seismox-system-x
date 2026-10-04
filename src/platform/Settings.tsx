@@ -47,6 +47,7 @@ interface Config {
   cloud_llm: { configured: boolean };
 }
 const sections = [
+  ["picking", "连续滑窗与批量拾取", "PNSN v3 · 默认每新增 1024 点触发一次，输入 10240 点三分量。原始与差分分支批量计算，重叠区按最高概率保留，退出重叠区并完成相邻峰抑制后才固定。", "Picking"],
   ["storage", "循环存储与外部归档", "本地按期限或容量先到的限制清理最旧波形。外部归档不限期限，换盘挂载到相同路径后自动继续。正在写入、待处理的波形及独立保存的事件证据不会被循环清理。", "StoragePolicy"],
   [
     "phase",
@@ -84,6 +85,15 @@ const labels: Record<string, string> = {
   external_reserve_gb: "外部磁盘最小剩余空间 / GiB",
   external_warning_gb: "外部空间告警阈值 / GiB",
   external_full_mode: "外部空间不足时",
+  window_samples: "单窗输入长度 / 采样点（推荐 10240）",
+  step_samples: "每次新增采样点 / 步长",
+  min_gap_samples: "同类震相最小间距 / 采样点",
+  batch_size: "每批台站窗口数",
+  use_diff: "v3 一阶差分分支",
+  sampling_mode: "拾取采样率模式",
+  sample_rate_hz: "目标采样率 / Hz（重采样模式）",
+  poll_seconds: "新采样检查间隔 / s",
+  max_windows_per_station: "单轮每台最大追赶窗口数",
   p_threshold: "P 震相置信度",
   s_threshold: "S 震相置信度",
   search_radius_deg: "关联搜索半径 / °",
@@ -114,8 +124,8 @@ const labels: Record<string, string> = {
   platform_name: "系统名称",
   catalog_poll_seconds: "全球 / 中国目录轮询 / s",
   broadcast_ai_interval_seconds: "自动 AI 解读最小间隔 / s",
-  edge_interval_seconds: "震相推理周期 / s",
-  edge_window_seconds: "震相波形窗口 / s",
+  edge_interval_seconds: "多台站关联周期 / s",
+  edge_window_seconds: "关联使用的已固定震相时间窗 / s",
   edge_max_input_lag_seconds: "允许输入数据延迟 / s",
   edge_max_stations: "每轮最大处理台站数",
   edge_input_delay_seconds: "波形缓冲等待 / s",
@@ -317,7 +327,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                 <div className="panel-head">
                   <h3>{title}</h3>
                   <span>
-                    {group === "phase"
+                    {group === "phase" || group === "picking"
                       ? "PNSN v3"
                       : group === "association"
                         ? "REAL"
@@ -367,7 +377,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                                   ? "本地小模型（默认）"
                                   : v === "cloud"
                                     ? "在线大模型"
-                                    : v === "ring" ? "循环覆盖最旧归档" : v === "pause" ? "暂停归档，等待换盘" : v}
+                                    : v === "resample" ? "重采样到指定频率（默认）" : v === "native" ? "保留原始采样率，不重采样" : v === "ring" ? "循环覆盖最旧归档" : v === "pause" ? "暂停归档，等待换盘" : v}
                               </option>
                             ))}
                           </select>
@@ -379,6 +389,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                                 : "text"
                             }
                             value={typeof val === "boolean" ? String(val) : val}
+                            disabled={group === "picking" && key === "sample_rate_hz" && draft.config.picking.sampling_mode === "native"}
                             min={spec.minimum}
                             max={spec.maximum}
                             minLength={spec.minLength}
@@ -407,6 +418,10 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                             }}
                           />
                         )}
+                        {key === "window_samples" && <small>支持 1024 的整数倍，包括 6144；10240 为推荐值。改变窗口或采样模式会重新预热缓存。</small>}
+                        {key === "step_samples" && <small>100 Hz 下，1024 点 = 10.24 秒；其他采样率按实际频率换算。重叠点数 = 窗长 − 步长。</small>}
+                        {key === "sampling_mode" && <small>模型按 100 Hz 训练。其他频率直接拾取需要核验区域精度；到时按每台实际采样率计算，原始模式不会插值或重采样。</small>}
+                        {key === "batch_size" && <small>不同台站的同长度窗口一起计算，台站缓存和震相互不混合。批量越大，占用的内存越多。</small>}
                         {key === "external_mount" && <small>填写部署机器上的挂载点，例如 /Volumes/SeismicData。只写入其中的 SeismicX-waveforms 专用目录；硬盘未接入时不会改写到系统盘。</small>}
                         {key === "external_full_mode" && <small>两种模式都会告警。硬盘离线期间保留在本地循环缓冲内的数据可在重连后补写；已过期的数据无法自动找回。</small>}
                         {key === "local_max_gb" && <small>期限和容量至少启用一项。仅统计连续波形缓冲，不包含事件对象、数据库及备份；这些数据不会自动删除。</small>}

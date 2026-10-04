@@ -9,8 +9,18 @@ interface EdgeState {
   interval_seconds: number;
   window_seconds: number;
   disk_free_gb: number;
+  picking?: {window_samples: number; step_samples: number; overlap_samples: number; sampling_mode: string; sample_rate_hz: number; use_diff: boolean; batch_size: number;};
+  association?: {jobs: number; error?: string; errors?: {station: string; error: string}[]};
   edge?: {
+    active_stations?: number;
+    interval_seconds?: number;
     processed_stations: number;
+    windows?: number;
+    pending_picks?: number;
+    warmup_stations?: number;
+    sample_rates_hz?: number[];
+    buffer_bytes?: number;
+    discarded_on_gap?: number;
     input_lag_median_seconds?: number;
     input_lag_p95_seconds?: number;
     stale_stations?: number;
@@ -43,6 +53,7 @@ interface EdgeState {
     phase: string;
     time: string;
     score: number;
+    run?: string;
   }[];
 }
 export default function EdgePage() {
@@ -86,10 +97,10 @@ export default function EdgePage() {
       <div className="metrics">
         <div>
           <span>
-            <Radio size={15} /> 本周期有效台站
+            <Radio size={15} /> 已预热台站
           </span>
           <b>
-            {edge?.processed_stations ?? "—"}
+            {edge?.active_stations ?? edge?.processed_stations ?? "—"}
             <small>/ {edge?.subscribed ?? 0} 订阅</small>
           </b>
         </div>
@@ -117,7 +128,7 @@ export default function EdgePage() {
           </span>
           <b>
             {value(edge?.cycle_seconds, 1)}
-            <small>/ {state?.interval_seconds ?? 60} s</small>
+            <small>/ {edge?.interval_seconds ?? state?.interval_seconds ?? 60} s</small>
           </b>
         </div>
       </div>
@@ -129,11 +140,19 @@ export default function EdgePage() {
           <dl>
             <dt>最新周期 UTC</dt>
             <dd>{time(edge?.heartbeat)}</dd>
-            <dt>输入时间窗</dt>
-            <dd>{state?.window_seconds} 秒，重叠处理</dd>
-            <dt>原始震相 / 关联任务</dt>
+            <dt>输入窗长 / 新增步长</dt>
+            <dd>{state?.picking?.window_samples ?? 10240} / {state?.picking?.step_samples ?? 1024} 点 · 重叠 {state?.picking?.overlap_samples ?? 9216} 点</dd>
+            <dt>采样模式 / 实际频率</dt>
+            <dd>{state?.picking?.sampling_mode === "native" ? "原始采样，不重采样" : `重采样至 ${state?.picking?.sample_rate_hz ?? 100} Hz`} · {edge?.sample_rates_hz?.join(" / ") || "等待采样"} Hz</dd>
+            <dt>本轮窗口 / 待固定震相</dt>
+            <dd>{edge?.windows ?? 0} / {edge?.pending_picks ?? 0}</dd>
+            <dt>预热台站 / 采样缓存</dt>
+            <dd>{edge?.warmup_stations ?? 0} 台 / {value((edge?.buffer_bytes ?? 0) / 1024 ** 2, 1)} MiB</dd>
+            <dt>关联时间窗</dt>
+            <dd>{state?.window_seconds} 秒 · 仅使用已固定震相</dd>
+            <dt>本轮固定震相 / 最近关联任务</dt>
             <dd>
-              {edge?.picks ?? 0} / {edge?.association_jobs ?? 0}
+              {edge?.picks ?? 0} / {state?.association?.jobs ?? edge?.association_jobs ?? 0}
             </dd>
             <dt>采样延迟 中位 / P95</dt>
             <dd>{value(edge?.input_lag_median_seconds, 1)} / {value(edge?.input_lag_p95_seconds, 1)} 秒</dd>
@@ -157,6 +176,8 @@ export default function EdgePage() {
             <dd>{state?.disk_free_gb} GB</dd>
           </dl>
           {edge?.error && <p className="error-text">{edge.error}</p>}
+          {state?.association?.error && <p className="error-text">关联：{state.association.error}</p>}
+          {state?.association?.errors?.map((e) => <p className="error-text" key={e.station}>关联 {e.station}：{e.error}</p>)}
         </section>
         <section className="panel">
           <div className="panel-head">
@@ -166,7 +187,7 @@ export default function EdgePage() {
             <dt>震相模型</dt>
             <dd>PNSN v3 · {npu?.backend || state?.backend} · Pg / Sg / Pn / Sn</dd>
             <dt>每批输入</dt>
-            <dd>{npu?.batch_size ?? 8} × 3 × 10,240 · 100 Hz</dd>
+            <dd>{state?.picking?.batch_size ?? 16} × 3 × {state?.picking?.window_samples ?? 10240} · {state?.picking?.use_diff ? "原始 + 差分" : "原始分支"}</dd>
             <dt>当前配置容量</dt>
             <dd>{state?.max_stations} 台（受数据完整性影响）</dd>
             <dt>计算基准</dt>
@@ -190,7 +211,7 @@ export default function EdgePage() {
       <section className="panel">
         <div className="panel-head">
           <h3>实时震相</h3>
-          <span className="muted">跨窗口去重 · 最近50条 · 待关联</span>
+          <span className="muted">已退出重叠区 · 概率择优后固定 · 最近50条</span>
         </div>
         <div className="table-scroll">
           <table>
@@ -212,7 +233,7 @@ export default function EdgePage() {
                   </td>
                   <td className="mono">{time(p.time)}</td>
                   <td>{p.score.toFixed(3)}</td>
-                  <td>{npu?.backend || state?.backend}</td>
+                  <td>{p.run || npu?.backend || state?.backend}</td>
                 </tr>
               ))}
             </tbody>

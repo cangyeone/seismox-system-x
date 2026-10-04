@@ -17,7 +17,7 @@ def cached_window(station, start, end, destination):
     from obspy import Stream, UTCDateTime
 
     files = rows(
-        "SELECT path FROM waveform_files WHERE station_id=? AND end>=? AND start<=? ORDER BY start LIMIT 100",
+        "SELECT path FROM waveform_files WHERE station_id=? AND end>=? AND start<=? ORDER BY start LIMIT 4096",
         (station["id"], start, end),
     )
     stream = Stream()
@@ -149,7 +149,7 @@ def _cleanup():
         )
 
 
-def cycle():
+def legacy_cycle():
     from ..runtime_settings import refresh, task_config, accepts_pick
 
     configuration = refresh()
@@ -327,13 +327,36 @@ def cycle():
     return status
 
 
+_stream_worker = None
+
+
+def cycle():
+    global _stream_worker
+    from ..runtime_settings import refresh
+
+    if settings.inference_backend == "bm1684x":
+        return legacy_cycle()
+    from .stream_worker import StreamingWorker
+
+    configuration = refresh()
+    if _stream_worker is None:
+        _stream_worker = StreamingWorker()
+    report = _stream_worker.tick(configuration)
+    report["association_jobs"] = (state("edge-association") or {}).get("jobs", 0)
+    state("edge", report)
+    if time.monotonic() - _stream_worker.last_cleanup >= 300:
+        cleanup()
+        _stream_worker.last_cleanup = time.monotonic()
+    return report
+
+
 def main():
     import fcntl
 
     init_db()
     lock = (settings.data_dir / "edge-worker.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if settings.inference_backend not in {"bm1684x", "mps", "torch-cpu"}:
+    if settings.inference_backend not in {"bm1684x", "mps", "torch-cpu", "cpu"}:
         raise RuntimeError("Continuous worker requires bm1684x, mps, or torch-cpu")
     while True:
         beat("edge", ttl=settings.edge_cycle_timeout_seconds, phase="processing")
@@ -344,10 +367,13 @@ def main():
         except Exception as exc:
             previous = state("edge") or {}
             state("edge", {**previous, "heartbeat": now(), "error": str(exc)[:500]})
-        beat("edge", ttl=settings.edge_interval_seconds + 30, phase="idle")
-        time.sleep(
-            max(1, settings.edge_interval_seconds - (time.monotonic() - started))
+        interval = (
+            settings.edge_interval_seconds
+            if settings.inference_backend == "bm1684x"
+            else settings.pick_poll_seconds
         )
+        beat("edge", ttl=max(30, interval + 30), phase="idle")
+        time.sleep(max(0.2, interval - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":

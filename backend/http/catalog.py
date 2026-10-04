@@ -372,11 +372,15 @@ def edge_status():
     import shutil
 
     disk = shutil.disk_usage(settings.data_dir)
+    from ..runtime_settings import snapshot
+
+    picking = snapshot()["config"]["picking"]
     return {
         "platform_name": settings.platform_name,
         "enabled": settings.edge_enabled,
         "backend": settings.inference_backend,
         "edge": state("edge"),
+        "association": state("edge-association"),
         "npu": state("npu"),
         "llm": state("llm"),
         "benchmark": state("edge-benchmark"),
@@ -384,6 +388,11 @@ def edge_status():
         "interval_seconds": settings.edge_interval_seconds,
         "window_seconds": settings.edge_window_seconds,
         "disk_free_gb": round(disk.free / 1024**3, 2),
+        "picking": {
+            **picking,
+            "training_sample_rate_hz": 100,
+            "overlap_samples": picking["window_samples"] - picking["step_samples"],
+        },
         "recent_picks": rows(
             "SELECT * FROM realtime_picks ORDER BY time DESC LIMIT 50"
         ),

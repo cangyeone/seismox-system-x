@@ -142,6 +142,11 @@ def metrics():
                 ("detection_cycle_seconds", "cycle_seconds"),
                 ("input_lag_seconds", "input_lag_p95_seconds"),
                 ("detected_stations", "processed_stations"),
+                ("picking_active_stations", "active_stations"),
+                ("picking_windows", "windows"),
+                ("picking_pending_candidates", "pending_picks"),
+                ("picking_buffer_bytes", "buffer_bytes"),
+                ("picking_discarded_on_gap", "discarded_on_gap"),
             ]:
                 gauge(name, edge.get(key))
             if edge.get("heartbeat"):

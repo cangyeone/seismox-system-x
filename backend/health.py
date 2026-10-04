@@ -40,7 +40,7 @@ def snapshot():
             ]
         )
     if settings.edge_enabled:
-        names.append("edge")
+        names.extend(["edge", "edge-association"])
     if settings.backfill_enabled:
         names.append("backfill")
     for optional in ("watchdog", "guardian"):

@@ -36,6 +36,7 @@ def application_commands(python, host="127.0.0.1", port=5012):
             else {}
         ),
         "edge": [python, "-m", "backend.edge.realtime"],
+        "edge-association": [python, "-m", "backend.edge.stream_association"],
         **(
             {
                 **{

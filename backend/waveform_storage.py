@@ -30,8 +30,26 @@ def _storage_guard():
         if policy.local_retention_hours
         else None
     )
+    # Keep capture independent of the catalog DB. Native mode permits 1 Hz,
+    # therefore protect the worst supported physical window without DB reads.
+    picker_history = 0
+    if settings.edge_enabled and settings.inference_backend != "bm1684x":
+        rate = (
+            1
+            if settings.pick_sampling_mode == "native"
+            else settings.pick_sample_rate_hz
+        )
+        picker_history = (
+            4 * settings.pick_window_samples / rate
+            + settings.edge_max_input_lag_seconds
+            + settings.edge_window_seconds
+            + settings.edge_interval_seconds
+            + 60
+        )
     recent = stamp - max(
-        600, settings.edge_window_seconds + settings.edge_input_delay_seconds + 60
+        600,
+        settings.edge_window_seconds + settings.edge_input_delay_seconds + 60,
+        picker_history,
     )
     root = settings.data_dir / "waveforms"
     root.mkdir(exist_ok=True)

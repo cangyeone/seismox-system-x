@@ -2101,7 +2101,16 @@ summary {
 }
 @media (min-width: 1101px) {
   .admin-settings-grid {
-    grid-template-areas: "phase association" "location association" "system system";
+    grid-template-areas: "picking picking" "storage storage" "phase association" "location association" "system system";
+  }
+  .admin-section[data-group="picking"] {
+    grid-area: picking;
+  }
+  .admin-section[data-group="picking"] .admin-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin-section[data-group="storage"] {
+    grid-area: storage;
   }
   .admin-section[data-group="phase"] {
     grid-area: phase;
@@ -2362,5 +2371,9 @@ summary {
 .storage-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 18px; overflow-wrap: anywhere; }
 .storage-status-grid p { margin: 8px 0; }
 .admin-section[data-group="storage"] { grid-column: 1 / -1; }
+.admin-section[data-group="picking"] { scroll-margin-top: 140px; }
+@media (max-width: 700px) {
+  .admin-section[data-group="picking"] .admin-fields { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 700px) { .storage-status-grid, .admin-section[data-group="storage"] .admin-fields { grid-template-columns: minmax(0, 1fr); }
 .admin-section[data-group="storage"] { scroll-margin-top: 140px; } }

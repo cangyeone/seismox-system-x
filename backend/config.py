@@ -65,6 +65,15 @@ class Settings(BaseSettings):
     inference_backend: str = "cpu"
     npu_model: Path = ROOT / "runtime/models/pnsn_b8_f16.bmodel"
     npu_library: Path = ROOT / "runtime/models/libseismicx_npu.so"
+    pick_window_samples: int = 10240
+    pick_step_samples: int = 1024
+    pick_min_gap_samples: int = 300
+    pick_batch_size: int = 16
+    pick_use_diff: bool = True
+    pick_sampling_mode: Literal["resample", "native"] = "resample"
+    pick_sample_rate_hz: float = 100.0
+    pick_poll_seconds: float = 1
+    pick_max_windows_per_station: int = 4
     edge_enabled: bool = False
     edge_interval_seconds: int = 60
     edge_window_seconds: int = 180

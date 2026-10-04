@@ -25,6 +25,7 @@ def commands(args):
     result.pop("collector")
     if not settings.edge_enabled:
         result.pop("edge")
+        result.pop("edge-association")
     if args.collector != "none":
         result["collector"] = [
             sys.executable,

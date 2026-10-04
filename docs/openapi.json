@@ -619,6 +619,67 @@
         "title": "PickInput",
         "type": "object"
       },
+      "Picking": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_size": {
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "max_windows_per_station": {
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Max Windows Per Station",
+            "type": "integer"
+          },
+          "min_gap_samples": {
+            "maximum": 3000.0,
+            "minimum": 1.0,
+            "title": "Min Gap Samples",
+            "type": "integer"
+          },
+          "poll_seconds": {
+            "maximum": 10.0,
+            "minimum": 0.2,
+            "title": "Poll Seconds",
+            "type": "number"
+          },
+          "sample_rate_hz": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Sample Rate Hz",
+            "type": "number"
+          },
+          "sampling_mode": {
+            "enum": [
+              "resample",
+              "native"
+            ],
+            "title": "Sampling Mode",
+            "type": "string"
+          },
+          "step_samples": {
+            "maximum": 40960.0,
+            "minimum": 1.0,
+            "title": "Step Samples",
+            "type": "integer"
+          },
+          "use_diff": {
+            "title": "Use Diff",
+            "type": "boolean"
+          },
+          "window_samples": {
+            "maximum": 40960.0,
+            "minimum": 1024.0,
+            "title": "Window Samples",
+            "type": "integer"
+          }
+        },
+        "title": "Picking",
+        "type": "object"
+      },
       "RuntimeConfig": {
         "additionalProperties": false,
         "properties": {
@@ -630,6 +691,9 @@
           },
           "phase": {
             "$ref": "#/components/schemas/Phase"
+          },
+          "picking": {
+            "$ref": "#/components/schemas/Picking"
           },
           "storage": {
             "$ref": "#/components/schemas/StoragePolicy"
@@ -1036,7 +1100,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "3.2.0"
+    "version": "3.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3147,7 +3211,7 @@
     },
     "/api/edge/status": {
       "get": {
-        "description": "管理员推理状态：enabled,backend,edge,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。",
+        "description": "管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、已预热/预热台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。",
         "operationId": "edge_status_api_edge_status_get",
         "responses": {
           "200": {
@@ -5355,7 +5419,7 @@
     },
     "/api/settings": {
       "get": {
-        "description": "后台配置：runtime（含 storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。",
+        "description": "后台配置：runtime（含 picking 连续批量滑窗/目标或原始采样率，storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。picking 默认 10240 点窗口、1024 点步长、100 Hz 重采样、原始+差分批量；native 禁止重采样。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。",
         "operationId": "configuration_api_settings_get",
         "responses": {
           "200": {
