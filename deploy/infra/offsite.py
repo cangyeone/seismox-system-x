@@ -133,6 +133,11 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
                 "forget",
                 "--tag",
                 "seismicx",
+                # Snapshot-ID tags are provenance, not retention groups. Grouping
+                # by tags would keep every dated snapshot forever. The source
+                # paths keep full backups and WAL-only backups in separate groups.
+                "--group-by",
+                "host,paths",
                 "--keep-hourly",
                 "24",
                 "--keep-daily",
