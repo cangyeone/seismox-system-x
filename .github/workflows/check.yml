@@ -20,6 +20,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install fastapi httpx obspy numpy scipy pydantic-settings pytest pymseed "psycopg[binary,pool]" nats-py prometheus-client
+      - run: python scripts/check_release_files.py
       - run: python -m pytest tests -q
       - run: python scripts/export_api.py --check
   infrastructure:
