@@ -1,7 +1,7 @@
 {
-  "version": "2.2.0",
+  "version": "3.0.0",
   "api_contract": 1,
-  "database_generation": 1,
+  "database_generation": 2,
   "python": "3.12",
-  "upgrade_policy": "same-schema-and-dependencies"
+  "upgrade_policy": "postgresql-forward-migrations"
 }

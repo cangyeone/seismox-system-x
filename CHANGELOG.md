@@ -90,3 +90,11 @@ pm2 start ecosystem.config.js
 
 ---
 本次更新大幅提升了系统的实时性和数据持久化能力，为长期运行的地震监测服务奠定了坚实基础。
+## 3.0.0
+
+- PostgreSQL 正式目录、震相、配置、账户与审计；离线迁移逐行校验并保留源库。
+- 独立采集 SQLite WAL 缓存与文件边界，PG/NATS 故障不阻断已订阅数据落盘。
+- JetStream 三类事务消息、独立消费者、结果后确认、幂等重放及死信审计。
+- Prometheus / Alertmanager 14 条告警与后台受保护面板。
+- PostgreSQL 基础备份、WAL 归档、异机 restic 加密副本和隔离 PITR 演练。
+- API 与消息协议、首次切换及后续 PostgreSQL 升级流程文档化。

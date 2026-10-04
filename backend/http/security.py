@@ -2,7 +2,7 @@
 
 import asyncio
 import secrets
-import sqlite3
+from ..db import STORAGE_ERRORS
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from ..config import settings
@@ -27,7 +27,7 @@ async def authenticate(request: Request, call_next):
             if path.startswith("/api/") and path not in {"/api/health", "/api/ready"}
             else None
         )
-    except sqlite3.OperationalError as exc:
+    except STORAGE_ERRORS as exc:
         return await storage_unavailable(request, exc)
     if (
         path.startswith("/api/")
@@ -72,4 +72,5 @@ async def storage_unavailable(request, exc):
 def install_security(app):
     app.middleware("http")(authenticate)
     app.add_exception_handler(ValueError, value_error)
-    app.add_exception_handler(sqlite3.OperationalError, storage_unavailable)
+    for error in STORAGE_ERRORS:
+        app.add_exception_handler(error, storage_unavailable)

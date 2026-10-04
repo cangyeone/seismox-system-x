@@ -1,0 +1,142 @@
+"""PostgreSQL same-contract source upgrades: backup first, never roll back the data.
+
+Schema/dependency changes require a dedicated reviewed migration. This command
+refuses them; routine code releases use the existing PostgreSQL and capture spool.
+"""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from deploy.macos.release import Deployment, release_lock, atomic_json
+from backend.config import settings
+from backend.processes import application_commands
+
+
+def upgrade(root, revision, expect, apply=False):
+    if not settings.database_url:
+        raise ValueError("PostgreSQL deployment required")
+    d = Deployment(root)
+    if d.git("rev-parse", "HEAD") != expect or d.git("status", "--porcelain"):
+        raise ValueError("Unexpected or dirty source")
+    target = d.git("rev-parse", revision + "^{commit}")
+    d.run("git", "merge-base", "--is-ancestor", expect, target)
+    current = json.loads(d.git("show", expect + ":release.json"))
+    future = json.loads(d.git("show", target + ":release.json"))
+    for key in ["api_contract", "database_generation", "python", "upgrade_policy"]:
+        if current[key] != future[key]:
+            raise ValueError("Dedicated migration required: " + key)
+    for file in [
+        "backend/schema.sql",
+        "backend/capture_schema.sql",
+        "requirements.txt",
+        "deploy/macos/requirements-app.lock.txt",
+    ]:
+        if d.git("show", expect + ":" + file) != d.git("show", target + ":" + file):
+            raise ValueError("Dedicated migration required: " + file)
+    with tempfile.TemporaryDirectory(prefix="seismicx-upgrade-", dir=root) as temporary:
+        stage = Path(temporary)
+        source = stage / "source.tar"
+        d.run("git", "archive", "-o", source, target)
+        with tarfile.open(source) as archive:
+            archive.extractall(stage, filter="data")
+        d.run(d.python, "-m", "compileall", "-q", stage / "backend")
+        d.run("npm", "ci", cwd=stage, timeout=600, capture_output=True)
+        d.run("npm", "run", "build", cwd=stage, timeout=300, capture_output=True)
+        if not apply:
+            return {"validated": True, "target": target, "applied": False}
+        with release_lock(root):
+            backup = (
+                root
+                / "backups"
+                / ("postgres-release-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+            )
+            backup.mkdir(mode=0o700)
+            shutil.copy2(root / "app/.env", backup / "application.env")
+            shutil.copytree(root / "app/dist", backup / "dist")
+            d.run(
+                "/opt/homebrew/opt/postgresql@18/bin/pg_dump",
+                "-h",
+                root / "infra/socket",
+                "-p",
+                "55432",
+                "-U",
+                "seismicx_admin",
+                "-d",
+                "seismicx",
+                "-Fc",
+                "-f",
+                backup / "catalog.dump",
+            )
+            services = [
+                "guardian",
+                "watchdog",
+                "display",
+                "review",
+                "edge",
+                *[
+                    n
+                    for n in application_commands(str(d.python))
+                    if n not in {"display", "review", "edge"}
+                ],
+            ]
+            record = {
+                "previous": expect,
+                "target": target,
+                "status": "stopping",
+                "database_restored": False,
+            }
+            atomic_json(backup / "release.json", record)
+
+            def start():
+                d.run(
+                    d.python,
+                    root / "app/deploy/macos/install_launch_agents.py",
+                    "--root",
+                    root,
+                    "--services",
+                    *application_commands(str(d.python)),
+                    "watchdog",
+                    timeout=180,
+                )
+                d.readiness(
+                    json.loads((root / "config/watchdog.json").read_text()), timeout=180
+                )
+
+            try:
+                for name in services:
+                    d.stop(name)
+                d.run("git", "merge", "--ff-only", target)
+                shutil.rmtree(root / "app/dist")
+                shutil.copytree(stage / "dist", root / "app/dist")
+                start()
+                record["status"] = "ready"
+            except Exception:
+                for name in services:
+                    d.stop(name)
+                d.run("git", "switch", "--detach", expect)
+                shutil.rmtree(root / "app/dist")
+                shutil.copytree(backup / "dist", root / "app/dist")
+                start()
+                record["status"] = "source_rolled_back"
+                atomic_json(backup / "release.json", record)
+                raise
+            atomic_json(backup / "release.json", record)
+            (root / "runtime/deployed-revision").write_text(target + "\n")
+            return {"ok": True, "revision": target, "backup": str(backup)}
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--root", type=Path, required=True)
+    p.add_argument("--revision", required=True)
+    p.add_argument("--expect", required=True)
+    p.add_argument("--apply", action="store_true")
+    a = p.parse_args()
+    print(json.dumps(upgrade(a.root.resolve(), a.revision, a.expect, a.apply)))

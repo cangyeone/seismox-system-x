@@ -959,7 +959,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "2.2.0"
+    "version": "3.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1191,6 +1191,108 @@
           }
         ],
         "summary": "Services Health",
+        "tags": [
+          "api"
+        ],
+        "x-access": "admin",
+        "x-module": "api",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/admin/monitoring": {
+      "get": {
+        "description": "管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。",
+        "operationId": "monitoring_api_admin_monitoring_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "Monitoring",
         "tags": [
           "api"
         ],

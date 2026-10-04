@@ -1,6 +1,6 @@
 """Statistical and model analysis HTTP contracts."""
 
-import sqlite3
+from ..db import STORAGE_ERRORS
 from fastapi import APIRouter, HTTPException, Request
 from ..config import settings
 from ..schemas import AnalysisInput, ModelRelayInput
@@ -21,7 +21,7 @@ async def analysis(data: AnalysisInput, request: Request):
         return await analyze(data)
     except ValueError:
         raise
-    except sqlite3.OperationalError:
+    except STORAGE_ERRORS:
         raise
     except Exception as exc:
         raise HTTPException(502, "模型服务不可用；统计分析仍可使用。") from exc
@@ -54,7 +54,7 @@ async def relay_model(data: ModelRelayInput, request: Request):
     try:
         payload, model = await complete(messages, output, "local", allow_relay=False)
         return {"payload": payload, "model": model, "output_limit": output}
-    except sqlite3.OperationalError:
+    except STORAGE_ERRORS:
         raise
     except Exception as exc:
         raise HTTPException(502, "本地模型暂不可用") from exc

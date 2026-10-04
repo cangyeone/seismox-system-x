@@ -1,0 +1,27 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'seismicx_database_up{instance="local"}'
+        values: '0x16'
+      - series: 'seismicx_station_missing_seconds{station="XX.TEST",instance="local"}'
+        values: '240x16'
+      - series: 'seismicx_disk_free_bytes{instance="local"}'
+        values: '1073741824x16'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DatabaseUnavailable
+        exp_alerts:
+          - exp_labels: {instance: local, severity: critical}
+            exp_annotations: {summary: 'PostgreSQL 不可用，采集缓存继续保留待处理数据'}
+      - eval_time: 3m
+        alertname: StationDataMissing
+        exp_alerts:
+          - exp_labels: {instance: local, station: XX.TEST, severity: warning}
+            exp_annotations: {summary: '已启用台站持续缺测，检查数据源和链路'}
+      - eval_time: 3m
+        alertname: DiskLow
+        exp_alerts:
+          - exp_labels: {instance: local, severity: critical}
+            exp_annotations: {summary: '磁盘不足 5 GiB；低于 2 GiB 将暂停采集'}

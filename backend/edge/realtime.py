@@ -79,7 +79,7 @@ def cleanup_completed_edge_inputs(cutoff):
     """Expire automatic no-event input copies; preserve event and manual evidence."""
     jobs = rows(
         "SELECT id,result FROM jobs WHERE status='completed' AND kind='detect' "
-        "AND payload LIKE '%_precomputed_picks%' AND julianday(updated_at)<julianday(?)",
+        "AND payload LIKE '%_precomputed_picks%' AND sx_epoch(updated_at)<sx_epoch(?)",
         (datetime.fromtimestamp(cutoff, timezone.utc).isoformat(),),
     )
     for job in jobs:
@@ -109,6 +109,14 @@ def cleanup_completed_edge_inputs(cutoff):
 
 
 def cleanup():
+    from ..service_runtime import retention_lock
+
+    with retention_lock() as allowed:
+        if allowed:
+            _cleanup()
+
+
+def _cleanup():
     cutoff = time.time() - settings.edge_run_retention_hours * 3600
     cleanup_completed_edge_inputs(cutoff)
     for path in (settings.data_dir / "edge-runs").glob("*"):
@@ -117,11 +125,20 @@ def cleanup():
                 "SELECT payload FROM jobs WHERE status IN ('queued','running') AND payload LIKE ?",
                 ("%" + str(path) + "%",),
             )
-            if not pending:
+            bus_pending = (
+                rows(
+                    "SELECT id FROM outbox WHERE subject='seismicx.picks.completed' AND payload LIKE ? AND NOT EXISTS (SELECT 1 FROM inbox WHERE consumer='association' AND message_id=outbox.id)",
+                    ("%" + str(path) + "%",),
+                )
+                if settings.nats_url
+                else []
+            )
+            if not pending and not bus_pending:
                 shutil.rmtree(path)
     with connect() as db:
         db.execute(
-            "DELETE FROM realtime_picks WHERE julianday(time)<julianday('now','-7 days')"
+            "DELETE FROM realtime_picks WHERE sx_epoch(time)<sx_epoch(?)",
+            ((datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),),
         )
 
 
@@ -217,31 +234,7 @@ def cycle():
             work,
         )
         picks = read_csv(work / "picks.csv")
-        with connect() as db:
-            for p in picks:
-                sid = f"{p['network']}.{p['station']}.{p['location']}"
-                # Across windows, small numerical shifts must not multiply one arrival.
-                duplicate = db.execute(
-                    "SELECT 1 FROM realtime_picks WHERE station_id=? AND phase=? AND ABS((julianday(time)-julianday(?))*86400)<1 LIMIT 1",
-                    (sid, p["phase"], p["time"]),
-                ).fetchone()
-                if not duplicate:
-                    key = hashlib.sha256(
-                        (sid + p["phase"] + p["time"]).encode()
-                    ).hexdigest()[:24]
-                    db.execute(
-                        "INSERT OR IGNORE INTO realtime_picks VALUES (?,?,?,?,?,?,?)",
-                        (
-                            key,
-                            sid,
-                            p["phase"],
-                            p["time"],
-                            float(p["score"]),
-                            run,
-                            now(),
-                        ),
-                    )
-        jobs = []
+        requests = []
         for ids in regional_groups(ready):
             if (
                 len(
@@ -255,18 +248,60 @@ def cycle():
                 < configuration["config"]["association"]["min_total"]
             ):
                 continue
-            jobs.append(
-                enqueue(
-                    "detect",
-                    {
+            requests.append(
+                dict(
+                    payload={
                         "start": start_text,
                         "end": end_text,
                         "station_ids": ids,
                         **parameters,
                         "_precomputed_picks": str(work / "picks.csv"),
                     },
+                    id=hashlib.sha256((run + "|" + ",".join(ids)).encode()).hexdigest()[
+                        :32
+                    ],
                 )
             )
+        with connect() as db:
+            for p in picks:
+                sid = f"{p['network']}.{p['station']}.{p['location']}"
+                # Across windows, small numerical shifts must not multiply one arrival.
+                duplicate = db.execute(
+                    "SELECT 1 FROM realtime_picks WHERE station_id=? AND phase=? AND ABS(sx_epoch(time)-sx_epoch(?))<1 LIMIT 1",
+                    (sid, p["phase"], p["time"]),
+                ).fetchone()
+                if not duplicate:
+                    key = hashlib.sha256(
+                        (sid + p["phase"] + p["time"]).encode()
+                    ).hexdigest()[:24]
+                    db.execute(
+                        "INSERT INTO realtime_picks VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                        (
+                            key,
+                            sid,
+                            p["phase"],
+                            p["time"],
+                            float(p["score"]),
+                            run,
+                            now(),
+                        ),
+                    )
+            if settings.nats_url:
+                from ..events import emit
+
+                for request in requests or [None]:
+                    emit(
+                        db,
+                        "seismicx.picks.completed",
+                        {"run": run, "jobs": [request] if request else []},
+                        event_id=run + ":" + (request["id"] if request else "empty"),
+                    )
+
+        jobs = (
+            requests
+            if settings.nats_url
+            else [enqueue("detect", request["payload"]) for request in requests]
+        )
         status.update(picks=len(picks), association_jobs=len(jobs), npu=state("npu"))
     else:
         status.update(picks=0, association_jobs=0)

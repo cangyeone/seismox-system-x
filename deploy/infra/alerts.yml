@@ -1,0 +1,73 @@
+groups:
+  - name: seismicx
+    rules:
+      - alert: MetricsUnavailable
+        expr: up{job="seismicx"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: '监测出口不可用，检查 metrics 进程'}
+      - alert: ServiceRecoveryFailed
+        expr: seismicx_service_healthy == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: '模块持续失去进展，自动恢复未在 2 分钟内完成'}
+      - alert: CollectorShardUnavailable
+        expr: seismicx_shard_healthy == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: '波形采集分片不可用'}
+      - alert: StationDataMissing
+        expr: seismicx_station_missing_seconds > 180
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: '已启用台站持续缺测，检查数据源和链路'}
+      - alert: DatabaseUnavailable
+        expr: seismicx_database_up == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: 'PostgreSQL 不可用，采集缓存继续保留待处理数据'}
+      - alert: MessageBusUnavailable
+        expr: seismicx_nats_up == 0 or seismicx_bus_connected == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'JetStream 或消息适配器不可用'}
+      - alert: QueueBacklog
+        expr: seismicx_queue_depth > 32 or seismicx_outbox_age_seconds > 120 or seismicx_consumer_pending > 1000
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: '任务或消息积压，检查消费者吞吐'}
+      - alert: DetectionDelayed
+        expr: seismicx_detection_age_seconds > 180 or seismicx_detection_cycle_seconds > 60
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: '震相检测处理延迟'}
+      - alert: DiskLow
+        expr: seismicx_disk_free_bytes < 5 * 1024 * 1024 * 1024
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: '磁盘不足 5 GiB；低于 2 GiB 将暂停采集'}
+      - alert: DeadLetterPresent
+        expr: seismicx_dead_letters > 0
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: '消息进入死信，需要人工检查并重放'}
+      - alert: WALArchiveFailed
+        expr: seismicx_wal_archive_healthy == 0 or seismicx_wal_archive_age_seconds > 600
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: 'WAL 归档失败或超过 10 分钟未推进'}
+      - alert: BackupStale
+        expr: time() - seismicx_backup_last_success_timestamp > 90000 or seismicx_backup_successful == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: '完整备份失败或超过 25 小时'}
+      - alert: OffsiteBackupStale
+        expr: time() - seismicx_offsite_last_success_timestamp > 3600 or seismicx_offsite_successful == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: '独立机器的加密备份副本超过 1 小时未确认'}
+      - alert: RestoreDrillStale
+        expr: time() - seismicx_restore_last_success_timestamp > 8 * 86400 or seismicx_restore_successful == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: '恢复演练失败或超过 8 天'}

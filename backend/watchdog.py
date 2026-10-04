@@ -62,8 +62,29 @@ def healthy(name, pid, data_dir, probe=None):
     if not pid:
         return False
     # The model has its own HTTP server; app modules also publish progress leases.
-    if name != "model" and expired(read(name, data_dir), pid):
+    infrastructure = name in {"postgres", "nats", "prometheus", "alertmanager"}
+    if name != "model" and not infrastructure and expired(read(name, data_dir), pid):
         return False
+    if name == "postgres":
+        try:
+            return (
+                subprocess.run(
+                    [
+                        "/opt/homebrew/opt/postgresql@18/bin/pg_isready",
+                        "-h",
+                        "127.0.0.1",
+                        "-p",
+                        "55432",
+                        "-t",
+                        "1",
+                    ],
+                    capture_output=True,
+                    timeout=2,
+                ).returncode
+                == 0
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
     if probe:
         try:
             with httpx.Client(timeout=1.5, trust_env=False) as client:

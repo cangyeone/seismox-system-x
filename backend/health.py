@@ -27,6 +27,16 @@ def snapshot():
         "feeds",
         "storage",
     ]
+    if settings.nats_url:
+        names.extend(
+            [
+                "bus-publish",
+                "bus-waveforms",
+                "bus-association",
+                "bus-catalog",
+                "metrics",
+            ]
+        )
     if settings.edge_enabled:
         names.append("edge")
     for optional in ("watchdog", "guardian"):

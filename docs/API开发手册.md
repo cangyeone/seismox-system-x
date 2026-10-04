@@ -118,3 +118,9 @@ with httpx.Client(base_url=origin, timeout=15, headers={"Origin": origin}) as cl
 改接口时运行 `python scripts/export_api.py`，审核 `docs/openapi.json` 与索引 diff，再运行 `--check` 和测试。新增路由必须登记具体描述，否则导出失败。CI 会检查请求结构和文档漂移；修改字段含义、状态机或权限时同时更新本手册。共享策略只依赖纯路由/鉴权契约，不依赖任何后台消费者。
 
 兼容变更优先增加可选字段；删除/改名/改变单位需要显式迁移和客户端过渡期。`release.json` 的 API/数据库兼容代数独立于应用版本。数据库或 Python 依赖变更必须另做迁移/环境回滚验收，不能为了通过升级检查直接修改代数。
+
+## 3.0 监测与内部消息
+
+新增 `GET /api/admin/monitoring`（api 模块、管理员会话）：返回 `prometheus_up`、`alertmanager_up`、`alerts`（Prometheus 待触发/已触发规则）、`active_count`、`notification=dashboard-only`、`time`。依赖异常以状态字段表达，不允许请求任意 URL。匿名返回 401。
+
+PostgreSQL、采集存储、三类 JetStream 消息、事务提交与 ACK 顺序、死信重放和恢复点语义见 [基础设施与灾难恢复](基础设施与灾难恢复.md)。内部 metrics/NATS/PostgreSQL 端口只监听回环地址，不属于公网 API。HTTP 共 41 项操作；生成契约用 `python scripts/export_api.py`，CI 用 `--check` 检查一致性。

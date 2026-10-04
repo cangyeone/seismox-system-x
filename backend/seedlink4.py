@@ -11,7 +11,7 @@ import time
 import os
 import random
 from .config import settings
-from .db import state
+from .capture_store import state
 from .edge.archive import ArchiveBatch
 from .liveness import beat
 from .storage_state import problem as storage_problem

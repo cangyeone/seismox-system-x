@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import shutil
-import sqlite3
 import sys
 from pathlib import Path
 
@@ -32,25 +31,22 @@ def inspect(args):
         and hashlib.sha256(path.read_bytes()).hexdigest() == MODEL_SHA256,
         "pinned skill / SHA-256",
     )
-    dbpath = (settings.data_dir / "seismicx.sqlite3").resolve()
+    from backend.db import connect
+
     try:
-        with sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True, timeout=5) as db:
+        with connect(timeout=3) as db:
             check(
                 "database",
-                db.execute("PRAGMA quick_check").fetchone()[0] == "ok",
-                "SQLite quick_check",
+                db.execute("SELECT 1").fetchone()[0] == 1,
+                "PostgreSQL" if settings.database_url else "SQLite",
             )
             check(
                 "administrator",
                 bool(db.execute("SELECT 1 FROM admin_account LIMIT 1").fetchone()),
                 "scripts/admin_account.py",
             )
-    except sqlite3.Error as exc:
-        check(
-            "database",
-            False,
-            type(exc).__name__ + ": initialize with scripts/admin_account.py",
-        )
+    except Exception as exc:
+        check("database", False, type(exc).__name__)
     free = shutil.disk_usage(settings.data_dir).free / 1024**3
     check(
         "disk",

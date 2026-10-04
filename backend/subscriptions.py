@@ -1,7 +1,7 @@
 """Stable station partitioning used by both SeedLink protocol adapters."""
 
 import zlib
-from .db import rows
+from .capture_store import rows
 
 
 def subscriptions(args):

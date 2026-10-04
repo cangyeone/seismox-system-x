@@ -151,7 +151,7 @@ def test_contract_covers_all_operations_and_security():
 
     output = contract()
     assert output["paths"].keys() == schema()["paths"].keys()
-    assert sum(len(ops) for ops in output["paths"].values()) == 40
+    assert sum(len(ops) for ops in output["paths"].values()) == 41
     for path, operations in output["paths"].items():
         for method, op in operations.items():
             assert op["x-access"] == access_for(path, method)

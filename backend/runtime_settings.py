@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fastapi import HTTPException
 from .config import settings
-from .db import connect, state, audit, now
+from .db import transaction_lock, connect, state, audit, now
 
 
 class StrictModel(BaseModel):
@@ -179,7 +179,7 @@ def refresh():
 
 def save(data: UpdateConfig, username):
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        transaction_lock(db, "runtime_settings")
         found = db.execute(
             "SELECT value FROM state WHERE key='runtime:configuration'"
         ).fetchone()
@@ -196,7 +196,7 @@ def save(data: UpdateConfig, username):
             "updated_at": now(),
         }
         db.execute(
-            "INSERT OR REPLACE INTO state VALUES ('runtime:configuration',?)",
+            "INSERT INTO state VALUES ('runtime:configuration',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (json.dumps(result),),
         )
         audit(db, "settings", "runtime", old, result, "后台配置更新：" + username)

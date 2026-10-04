@@ -39,7 +39,7 @@ def observe_events(baseline=False):
     with connect() as db:
         for event in candidates:
             inserted = db.execute(
-                "INSERT OR IGNORE INTO broadcast_seen VALUES (?,?)",
+                "INSERT INTO broadcast_seen VALUES (?,?) ON CONFLICT DO NOTHING",
                 (event["id"], now()),
             ).rowcount
             if (
@@ -56,7 +56,7 @@ def observe_events(baseline=False):
             ):
                 continue
             db.execute(
-                "INSERT OR IGNORE INTO broadcast_notices(event_id,received_at) VALUES (?,?)",
+                "INSERT INTO broadcast_notices(event_id,received_at) VALUES (?,?) ON CONFLICT DO NOTHING",
                 (event["id"], now()),
             )
             recent_notices.append(event)

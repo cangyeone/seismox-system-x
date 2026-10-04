@@ -1,6 +1,6 @@
 """Waveform reads and waveform presentation tasks."""
 
-import sqlite3
+from ..db import STORAGE_ERRORS
 from fastapi import APIRouter, HTTPException, Query, Request
 from ..db import one
 from ..schemas import WindowInput
@@ -28,7 +28,7 @@ def waveform(
     window = WindowInput(start=start, end=end, station_ids=[sid])
     try:
         return waveforms_view(station, window.start, window.end, points)
-    except sqlite3.OperationalError:
+    except STORAGE_ERRORS:
         raise
     except Exception as exc:
         raise HTTPException(502, "该时段真实波形暂不可用，请稍后重试") from exc

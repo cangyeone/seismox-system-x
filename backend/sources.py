@@ -1,6 +1,7 @@
 """Bounded real FDSN access. A station inventory is not evidence of live data."""
 
 import io
+import os
 import hashlib
 import math
 import tempfile
@@ -161,9 +162,12 @@ def sync_all():
 def register_waveform(path, stream, station_id, source, live=False):
     start = min(t.stats.starttime for t in stream)
     end = max(t.stats.endtime for t in stream)
-    with connect() as db:
+    from .capture_store import connect as capture_connect
+
+    owner = capture_connect if live and settings.capture_spool else connect
+    with owner() as db:
         db.execute(
-            "INSERT INTO waveform_files VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET start=MIN(start,excluded.start),end=MAX(end,excluded.end)",
+            "INSERT INTO waveform_files VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET start=LEAST(waveform_files.start,excluded.start),end=GREATEST(waveform_files.end,excluded.end)",
             (str(path), station_id, str(start), str(end), source, now()),
         )
         if live:
@@ -172,6 +176,26 @@ def register_waveform(path, stream, station_id, source, live=False):
                 THEN ? ELSE last_sample END,last_received=?,error=NULL WHERE id=?""",
                 (str(end), str(end), now(), station_id),
             )
+            if settings.capture_spool:
+                from .events import emit
+
+                path = Path(path)
+                emit(
+                    db,
+                    "seismicx.waveform.ready",
+                    {
+                        "indexes": [
+                            (str(path), station_id, str(start), str(end), source, now())
+                        ],
+                        "segments": {
+                            str(path): {
+                                "offset": 0,
+                                "length": path.stat().st_size,
+                                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                            }
+                        },
+                    },
+                )
 
 
 def fetch_waveform(station, start, end, directory=None, live=False):
@@ -211,8 +235,15 @@ def fetch_waveform(station, start, end, directory=None, live=False):
     ) as handle:
         temp = Path(handle.name)
         handle.write(response.content)
+        handle.flush()
+        os.fsync(handle.fileno())
     try:
         temp.replace(path)
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     finally:
         temp.unlink(missing_ok=True)
     register_waveform(path, stream, station["id"], station["provider"], live)

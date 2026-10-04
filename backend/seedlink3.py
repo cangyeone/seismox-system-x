@@ -5,7 +5,8 @@ import queue
 import threading
 import time
 from .config import settings
-from .db import state, now
+from .capture_store import state
+from .db import now
 from .liveness import beat
 
 

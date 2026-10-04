@@ -14,7 +14,11 @@ from .config import settings
 from .db import connect, rows, one, now, audit
 from .sources import fetch_waveform
 
-from .algorithm_contract import SKILL_REVISION, MODEL_SHA256, engine_status as engine_status
+from .algorithm_contract import (
+    SKILL_REVISION,
+    MODEL_SHA256,
+    engine_status as engine_status,
+)
 
 
 def run_skill(args, work):
@@ -31,7 +35,9 @@ def run_skill(args, work):
             from .edge.picker import run_pick
 
             with (work / "commands.jsonl").open("a") as handle:
-                handle.write(json.dumps([settings.inference_backend, *map(str, args)]) + "\n")
+                handle.write(
+                    json.dumps([settings.inference_backend, *map(str, args)]) + "\n"
+                )
             run_pick(args)
             return
     command = [sys.executable, str(script), *map(str, args)]
@@ -310,7 +316,7 @@ def detect(job_id, data, progress):
             from datetime import datetime
 
             neighbors = db.execute(
-                "SELECT id FROM events WHERE source='SeismicX' AND ABS((julianday(origin_time)-julianday(?))*86400)<10",
+                "SELECT id FROM events WHERE source='SeismicX' AND ABS(sx_epoch(origin_time)-sx_epoch(?))<10",
                 (event["origin_time"],),
             ).fetchall()
             for neighbor in neighbors:
@@ -361,9 +367,9 @@ def detect(job_id, data, progress):
                 "reference_event": data.get("event_id"),
             }
             inserted = db.execute(
-                """INSERT OR IGNORE INTO events(id,origin_time,latitude,longitude,depth_km,
+                """INSERT INTO events(id,origin_time,latitude,longitude,depth_km,
                 source,status,rms,n_picks,azimuth_gap,method,velocity_model,place,provenance,updated_at)
-                VALUES (?,?,?,?,?,'SeismicX','candidate',?,?,?,?,?,?,?,?)""",
+                VALUES (?,?,?,?,?,'SeismicX','candidate',?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (
                     eid,
                     event["origin_time"],

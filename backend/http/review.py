@@ -151,7 +151,7 @@ def remove_pick(
         ).rowcount:
             raise HTTPException(409, "震相已被修改")
         db.execute(
-            "UPDATE events SET n_picks=MAX(0,n_picks-1),version=version+1,status='candidate' WHERE id=?",
+            "UPDATE events SET n_picks=GREATEST(0,n_picks-1),version=version+1,status='candidate' WHERE id=?",
             (old["event_id"],),
         )
         audit(db, "event", old["event_id"], old, None, "删除震相: " + reason)

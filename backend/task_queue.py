@@ -9,7 +9,7 @@ import json
 import sqlite3
 import time
 import uuid
-from .db import connect, now
+from .db import transaction_lock, connect, now
 
 
 class DurableQueue:
@@ -52,7 +52,7 @@ class DurableQueue:
         if len(payload.encode()) > 65536:
             raise ValueError("后台资料任务超过 64 KB")
         with connect(timeout=0.25) as db:
-            db.execute("BEGIN IMMEDIATE")
+            transaction_lock(db, "task_queue")
             if db.execute(
                 "SELECT 1 FROM presentation_tasks WHERE task_key=?", (key,)
             ).fetchone():
@@ -78,7 +78,7 @@ class DurableQueue:
         if not available:
             return None
         with connect(timeout=0.25) as db:
-            db.execute("BEGIN IMMEDIATE")
+            transaction_lock(db, "task_queue")
             row = db.execute(
                 "SELECT task_key,payload FROM presentation_tasks WHERE lane=? AND status='queued' ORDER BY created_at,task_key LIMIT 1",
                 (self.lane,),
@@ -149,7 +149,7 @@ def recover(lanes=("briefs", "waves", "reports")):
     """Called while holding every selected lane lock; never reclaim another lane."""
     marks = ",".join("?" for _ in lanes)
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        transaction_lock(db, "task_queue")
         for row in db.execute(
             f"SELECT task_key,lane FROM presentation_tasks WHERE lane IN ({marks}) AND status='running' AND attempts>=3",
             lanes,
@@ -163,7 +163,7 @@ def recover(lanes=("briefs", "waves", "reports")):
                 "errors": [],
             }
             db.execute(
-                "INSERT OR REPLACE INTO broadcast_cache VALUES (?,?,?)",
+                "INSERT INTO broadcast_cache VALUES (?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
                 (row[0], json.dumps(payload, ensure_ascii=False), now()),
             )
             db.execute("DELETE FROM presentation_tasks WHERE task_key=?", (row[0],))

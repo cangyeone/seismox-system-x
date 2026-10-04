@@ -10,3 +10,6 @@ tiktoken>=0.9,<1
 numba>=0.61,<1
 pytest>=8,<10
 pymseed>=0.9.6,<2
+psycopg[binary,pool]>=3.2,<4
+nats-py>=2.10,<3
+prometheus-client>=0.22,<1

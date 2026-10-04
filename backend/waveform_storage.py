@@ -3,10 +3,20 @@
 import time
 import shutil
 from .config import settings
-from .db import connect
+from .capture_store import connect
 
 
 def storage_guard():
+    from .service_runtime import retention_lock
+
+    with retention_lock() as allowed:
+        if allowed:
+            return _storage_guard()
+        if shutil.disk_usage(settings.data_dir).free < 2 * 1024**3:
+            raise RuntimeError("磁盘可用空间低于 2 GiB，暂停采集")
+
+
+def _storage_guard():
     retention = (
         settings.waveform_retention_hours * 3600
         if settings.edge_enabled
@@ -16,7 +26,14 @@ def storage_guard():
     root = settings.data_dir / "waveforms"
     root.mkdir(exist_ok=True)
     # Only expire collector cache; scientific run inputs remain immutable.
+    from .capture_store import rows
+
+    pending = (
+        bool(rows("SELECT 1 FROM outbox LIMIT 1")) if settings.capture_spool else False
+    )
     for path in root.glob("*.mseed*"):
+        if pending:
+            break
         if path.stat().st_mtime < cutoff:
             with connect() as db:
                 db.execute("DELETE FROM waveform_files WHERE path=?", (str(path),))

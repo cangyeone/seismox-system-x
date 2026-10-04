@@ -8,7 +8,8 @@ import sys
 import time
 from collections import defaultdict
 from ..config import settings
-from ..db import connect, now
+from ..capture_store import connect
+from ..db import now
 
 
 class ArchiveBatch:
@@ -114,6 +115,7 @@ class ArchiveBatch:
                     size = row["size"]
                 offsets[path] = size
         sizes = {}
+        checksums = {}
 
         def append(path, data):
             with path.open("r+b" if path.exists() else "w+b") as output:
@@ -124,6 +126,11 @@ class ArchiveBatch:
                 output.seek(offsets[path])
                 output.write(data)
                 sizes[path] = output.tell()
+                checksums[str(path)] = {
+                    "offset": offsets[path],
+                    "length": len(data),
+                    "sha256": __import__("hashlib").sha256(data).hexdigest(),
+                }
 
         indexes = []
         touched = set()
@@ -158,7 +165,7 @@ class ArchiveBatch:
             )
             db.executemany(
                 """INSERT INTO waveform_files VALUES (?,?,?,?,?,?)
-                ON CONFLICT(path) DO UPDATE SET start=MIN(start,excluded.start),end=MAX(end,excluded.end)""",
+                ON CONFLICT(path) DO UPDATE SET start=LEAST(waveform_files.start,excluded.start),end=GREATEST(waveform_files.end,excluded.end)""",
                 indexes,
             )
             db.executemany(
@@ -167,7 +174,7 @@ class ArchiveBatch:
                 [(r[3], r[3], now(), r[1]) for r in indexes],
             )
             db.executemany(
-                "INSERT OR REPLACE INTO state VALUES (?,?)",
+                "INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 [
                     (
                         "seedlink-cursor:" + self.server + ":" + sid,
@@ -177,6 +184,14 @@ class ArchiveBatch:
                     if self.write_cursors
                 ],
             )
+            if settings.capture_spool:
+                from ..events import emit
+
+                emit(
+                    db,
+                    "seismicx.waveform.ready",
+                    {"indexes": indexes, "segments": checksums},
+                )
         self.traces.clear()
         self.raw.clear()
         self.station_ids.clear()

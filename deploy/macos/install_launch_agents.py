@@ -139,6 +139,18 @@ def main():
             for name in sorted(watched)
         },
     }
+    if settings.database_url:
+        for name, probe in {
+            "postgres": None,
+            "nats": "http://127.0.0.1:8222/healthz",
+            "prometheus": "http://127.0.0.1:9090/-/ready",
+            "alertmanager": "http://127.0.0.1:9093/-/ready",
+        }.items():
+            if (agents / f"org.seismicx.infra.{name}.plist").exists():
+                watch_config["services"][name] = {
+                    "label": f"{domain}/org.seismicx.infra.{name}",
+                    "probe": probe,
+                }
     config_path = root / "config/watchdog.json"
     temporary = config_path.with_suffix(".tmp")
     temporary.write_text(json.dumps(watch_config, indent=2))

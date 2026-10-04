@@ -4,7 +4,8 @@ import argparse
 import time
 from datetime import datetime, timedelta, timezone
 from .config import settings
-from .db import init_db, rows, connect, state, now
+from .capture_store import init_db, rows, connect, state
+from .db import now
 from .liveness import beat
 from .storage_state import problem as storage_problem
 

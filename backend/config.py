@@ -12,6 +12,14 @@ class Settings(BaseSettings):
     )
     data_dir: Path = ROOT / "runtime"
     skill_dir: Path = ROOT / "external/seismicx-catalog"
+    database_url: str = ""  # Secret DSN; never returned by APIs.
+    database_pool_size: int = Field(default=4, ge=1, le=16)
+    capture_spool: bool = False
+    nats_url: str = ""  # Server-side URL; token supplied separately.
+    nats_token: str = ""
+    metrics_port: int = Field(default=9108, ge=1024, le=65535)
+    prometheus_url: str = "http://127.0.0.1:9090"
+    alertmanager_url: str = "http://127.0.0.1:9093"
     auto_sync: bool = True
     sync_seconds: int = 120
     catalog_poll_seconds: int = 30

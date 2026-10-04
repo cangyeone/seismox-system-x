@@ -8,7 +8,7 @@ import re
 from urllib.parse import urlparse
 import httpx
 from .config import settings
-from .db import now, connect
+from .db import transaction_lock, now, connect
 
 PLATES = "https://earthquake.usgs.gov/arcgis/rest/services/eq/map_plateboundaries/MapServer/1/query"
 UA = "SeismicX/2.1 (https://github.com/cangyeone/seismicx-system; earthquake context)"
@@ -86,7 +86,7 @@ def science_for(event):
     """
     key = "broadcast:science-topics:v2"
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        transaction_lock(db, "broadcast_context")
         row = db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
         history = json.loads(row["value"]) if row else []
         for eid, topic in history:
@@ -103,7 +103,8 @@ def science_for(event):
         )
         history = (history + [[event["id"], topic]])[-200:]
         db.execute(
-            "INSERT OR REPLACE INTO state VALUES (?,?)", (key, json.dumps(history))
+            "INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, json.dumps(history)),
         )
     return SCIENCE[topic]
 
@@ -344,5 +345,9 @@ def ground_science(prose, context):
     allowed = set(re.findall(pattern, context["science"]))
     generated = set(re.findall(pattern, prose["science"]))
     if not generated.issubset(allowed):
-        return {**prose, "science": context["science"], "science_generation": "source_fallback"}
+        return {
+            **prose,
+            "science": context["science"],
+            "science_generation": "source_fallback",
+        }
     return {**prose, "science_generation": "model"}

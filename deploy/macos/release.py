@@ -180,6 +180,8 @@ class Deployment:
         atomic_json(backup / "deployment.json", record)
 
     def prepare(self, revision, expected, stage):
+        if "SEISMICX_DATABASE_URL=" in (self.app / ".env").read_text():
+            raise ValueError("PostgreSQL deployment: use deploy/infra/upgrade.py; legacy SQLite rollback is disabled")
         database = self.root / "runtime/seismicx.sqlite3"
         reserve = 2 * 1024**3 + 3 * database.stat().st_size
         if (

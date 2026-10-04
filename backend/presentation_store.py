@@ -12,7 +12,7 @@ def cached(key):
 def save(key, payload):
     with connect() as db:
         db.execute(
-            "INSERT OR REPLACE INTO broadcast_cache VALUES (?,?,?)",
+            "INSERT INTO broadcast_cache VALUES (?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
             (key, json.dumps(payload, ensure_ascii=False), now()),
         )
     return payload

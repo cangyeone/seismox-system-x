@@ -1,7 +1,7 @@
 """Read-only storage readiness contract; collectors never import the maintenance process."""
 
 from .liveness import read, expired
-from .db import state
+from .capture_store import state
 
 
 def problem():

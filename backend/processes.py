@@ -4,6 +4,8 @@ from .routing import ROLES, port_for
 
 
 def application_commands(python, host="127.0.0.1", port=5012):
+    from .config import settings
+
     return {
         "display": [
             python,
@@ -27,6 +29,17 @@ def application_commands(python, host="127.0.0.1", port=5012):
         },
         "collector": [python, "-m", "backend.collector", "--mode", "seedlink"],
         "edge": [python, "-m", "backend.edge.realtime"],
+        **(
+            {
+                **{
+                    "bus-" + role: [python, "-m", "backend.bus", "--role", role]
+                    for role in ("publish", "waveforms", "association", "catalog")
+                },
+                "metrics": [python, "-m", "backend.metrics"],
+            }
+            if settings.nats_url
+            else {}
+        ),
     }
 
 

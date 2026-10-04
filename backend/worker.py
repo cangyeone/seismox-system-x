@@ -2,9 +2,9 @@
 
 import json
 import logging
-import sqlite3
+from .db import STORAGE_ERRORS
 import time
-from .db import connect, now, init_db
+from .db import transaction_lock, connect, now, init_db
 from .config import settings
 from .jobs import (
     enqueue as enqueue,
@@ -14,7 +14,7 @@ from .liveness import beat
 
 def process_one():
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        transaction_lock(db, "worker")
         row = db.execute(
             "SELECT * FROM jobs WHERE status='queued' ORDER BY created_at LIMIT 1"
         ).fetchone()
@@ -80,7 +80,7 @@ def main():
         while True:
             try:
                 state("worker", {"heartbeat": now()})
-            except sqlite3.Error:
+            except STORAGE_ERRORS:
                 logging.exception("Worker heartbeat storage unavailable")
             time.sleep(5)
 
@@ -90,7 +90,7 @@ def main():
             beat("worker", ttl=30, phase="idle")
             if not process_one():
                 time.sleep(1)
-        except sqlite3.Error:
+        except STORAGE_ERRORS:
             # A claimed job must not remain stuck as 'running' while this worker
             # silently consumes more jobs. The supervisor restarts us; startup
             # recovery marks interrupted scientific jobs failed for review.

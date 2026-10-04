@@ -15,6 +15,8 @@ router = APIRouter(prefix="/api/auth", tags=["administration"])
 
 def init_auth():
     with connect() as db:
+        if getattr(db, "postgres", False):
+            db.execute("SELECT pg_advisory_xact_lock(7105012)")
         db.executescript("""
         CREATE TABLE IF NOT EXISTS admin_account (
           id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password_hash TEXT NOT NULL);
@@ -74,7 +76,8 @@ def bootstrap(username, password):
     digest = password_hash(password)
     with connect() as db:
         db.execute(
-            "INSERT OR REPLACE INTO admin_account VALUES (1,?,?)", (username, digest)
+            "INSERT INTO admin_account VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET username=excluded.username,password_hash=excluded.password_hash",
+            (username, digest),
         )
         db.execute("DELETE FROM admin_sessions")
 

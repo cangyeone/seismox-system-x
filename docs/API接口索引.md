@@ -17,6 +17,13 @@
 管理员健康快照：status,services,shards,queues,scientific_jobs,disk_free_gb,disk_low；degraded 仍返回 200。
 
 
+## GET `/api/admin/monitoring`
+
+模块 `api` · 权限 `admin` · 操作 `monitoring_api_admin_monitoring_get`
+
+管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。
+
+
 ## POST `/api/analysis`
 
 模块 `analysis` · 权限 `conditional` · 操作 `analysis_api_analysis_post`

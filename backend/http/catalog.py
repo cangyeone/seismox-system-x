@@ -418,3 +418,32 @@ def api_schema():
     from .docs import contract
 
     return contract()
+
+
+@router.get("/api/admin/monitoring")
+async def monitoring():
+    """Fixed, read-only monitoring targets; no generic proxy or externally reachable ports."""
+    import httpx
+    from ..config import settings
+
+    async def read(url, path):
+        try:
+            async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+                response = await client.get(url + path)
+                response.raise_for_status()
+                return response.json()
+        except Exception:
+            return None
+
+    prometheus, alertmanager = await asyncio.gather(
+        read(settings.prometheus_url, "/api/v1/alerts"),
+        read(settings.alertmanager_url, "/api/v2/alerts"),
+    )
+    return {
+        "prometheus_up": prometheus is not None,
+        "alertmanager_up": alertmanager is not None,
+        "alerts": (prometheus or {}).get("data", {}).get("alerts", []),
+        "active_count": len(alertmanager or []),
+        "notification": "dashboard-only",
+        "time": now(),
+    }

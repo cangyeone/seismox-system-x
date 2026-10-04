@@ -1,3 +1,4 @@
+import Monitoring from "./Monitoring";
 import { useEffect, useState } from "react";
 import { api, time, setCSRF } from "./api";
 import { Badge } from "./ui";
@@ -233,6 +234,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
           {notice}
         </div>
       )}
+      <Monitoring />
       {draft && config && (
         <form
           className="admin-settings"
