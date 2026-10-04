@@ -631,6 +631,9 @@
           "phase": {
             "$ref": "#/components/schemas/Phase"
           },
+          "storage": {
+            "$ref": "#/components/schemas/StoragePolicy"
+          },
           "system": {
             "$ref": "#/components/schemas/System"
           }
@@ -713,6 +716,80 @@
           "longitude"
         ],
         "title": "StationInput",
+        "type": "object"
+      },
+      "StoragePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "external_enabled": {
+            "default": false,
+            "title": "External Enabled",
+            "type": "boolean"
+          },
+          "external_full_mode": {
+            "default": "ring",
+            "enum": [
+              "ring",
+              "pause"
+            ],
+            "title": "External Full Mode",
+            "type": "string"
+          },
+          "external_max_gb": {
+            "default": 0,
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "External Max Gb",
+            "type": "number"
+          },
+          "external_mount": {
+            "default": "",
+            "maxLength": 500,
+            "title": "External Mount",
+            "type": "string"
+          },
+          "external_reserve_gb": {
+            "default": 5,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "External Reserve Gb",
+            "type": "number"
+          },
+          "external_warning_gb": {
+            "default": 10,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "External Warning Gb",
+            "type": "number"
+          },
+          "local_max_gb": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Local Max Gb",
+            "type": "number"
+          },
+          "local_reserve_gb": {
+            "default": 2,
+            "maximum": 100000.0,
+            "minimum": 2.0,
+            "title": "Local Reserve Gb",
+            "type": "number"
+          },
+          "local_retention_hours": {
+            "maximum": 876000.0,
+            "minimum": 0.0,
+            "title": "Local Retention Hours",
+            "type": "number"
+          },
+          "local_warning_gb": {
+            "default": 5,
+            "maximum": 100000.0,
+            "minimum": 2.0,
+            "title": "Local Warning Gb",
+            "type": "number"
+          }
+        },
+        "title": "StoragePolicy",
         "type": "object"
       },
       "System": {
@@ -1303,7 +1380,7 @@
     },
     "/api/admin/pipeline": {
       "get": {
-        "description": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
+        "description": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
         "operationId": "pipeline_status_api_admin_pipeline_get",
         "responses": {
           "200": {
@@ -5278,7 +5355,7 @@
     },
     "/api/settings": {
       "get": {
-        "description": "后台配置：runtime,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity,retention_days,disk_limit_gb。密钥不会返回。",
+        "description": "后台配置：runtime（含 storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。",
         "operationId": "configuration_api_settings_get",
         "responses": {
           "200": {
@@ -5378,7 +5455,7 @@
         "x-retry": "bounded-backoff"
       },
       "put": {
-        "description": "保存 UpdateConfig，返回运行配置，修改写审计；模型 provider 切换需显式配置，故障不自动转在线模型。",
+        "description": "保存 UpdateConfig，返回运行配置，修改写审计；storage 原子同步到本机缓存，维护进程下一轮生效；模型 provider 切换需显式配置，故障不自动转在线模型。",
         "operationId": "update_configuration_api_settings_put",
         "requestBody": {
           "content": {

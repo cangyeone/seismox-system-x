@@ -27,6 +27,7 @@ def snapshot():
         "collector",
         "feeds",
         "storage",
+        "archive",
     ]
     if message_bus_enabled():
         names.extend(

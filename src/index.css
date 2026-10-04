@@ -2356,3 +2356,11 @@ summary {
     min-height: 300px;
   }
 }
+
+.storage-status { margin-bottom: 20px; }
+.storage-status > p { padding: 0 18px; }
+.storage-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 18px; overflow-wrap: anywhere; }
+.storage-status-grid p { margin: 8px 0; }
+.admin-section[data-group="storage"] { grid-column: 1 / -1; }
+@media (max-width: 700px) { .storage-status-grid, .admin-section[data-group="storage"] .admin-fields { grid-template-columns: minmax(0, 1fr); }
+.admin-section[data-group="storage"] { scroll-margin-top: 140px; } }

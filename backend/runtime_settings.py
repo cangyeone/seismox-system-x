@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fastapi import HTTPException
 from .config import settings
+from .storage_policy import StoragePolicy
 from .db import transaction_lock, connect, state, audit, now
 
 
@@ -148,6 +149,7 @@ class System(StrictModel):
 
 
 class RuntimeConfig(StrictModel):
+    storage: StoragePolicy = Field(default_factory=StoragePolicy)
     phase: Phase = Field(default_factory=Phase)
     association: Association = Field(default_factory=Association)
     location: Location = Field(default_factory=Location)
@@ -190,9 +192,12 @@ def save(data: UpdateConfig, username):
         )
         if old["revision"] != data.revision:
             raise HTTPException(409, "配置已被其他会话修改，请重新载入后保存")
+        updated_config = data.config.model_dump()
+        if "storage" not in data.config.model_fields_set and "storage" in old["config"]:
+            updated_config["storage"] = old["config"]["storage"]
         result = {
             "revision": old["revision"] + 1,
-            "config": data.config.model_dump(),
+            "config": updated_config,
             "updated_at": now(),
         }
         db.execute(
@@ -200,6 +205,9 @@ def save(data: UpdateConfig, username):
             (json.dumps(result),),
         )
         audit(db, "settings", "runtime", old, result, "后台配置更新：" + username)
+    from .storage_policy import publish
+
+    publish(result["config"]["storage"], result["revision"])
     refresh()
     return result
 

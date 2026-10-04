@@ -28,6 +28,7 @@ def application_commands(python, host="127.0.0.1", port=5012):
             name: [python, "-m", "backend." + name]
             for name in ("worker", "feeds", "briefs", "storage")
         },
+        "archive": [python, "-m", "backend.waveform_archive"],
         "collector": [python, "-m", "backend.collector", "--mode", "seedlink"],
         **(
             {"backfill": [python, "-m", "backend.backfill"]}

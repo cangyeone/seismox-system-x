@@ -170,6 +170,7 @@ def test_health_reports_stale_services_but_api_ready(database, monkeypatch):
         "collector",
         "feeds",
         "storage",
+        "archive",
     ):
         beat(name)
     assert snapshot()["status"] == "ok"

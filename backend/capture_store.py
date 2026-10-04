@@ -66,4 +66,10 @@ def sync_stations():
                 f"INSERT INTO stations({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(id) DO UPDATE SET {updates}",
                 list(station.values()),
             )
+    # Configuration bridge only; collectors/retention use the last local snapshot.
+    from .runtime_settings import snapshot
+    from .storage_policy import publish
+
+    config = snapshot()
+    publish(config["config"]["storage"], config["revision"])
     return len(stations)

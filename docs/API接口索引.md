@@ -28,7 +28,7 @@
 
 模块 `api` · 权限 `admin` · 操作 `pipeline_status_api_admin_pipeline_get`
 
-管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。
+管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。
 
 
 ## POST `/api/analysis`
@@ -289,14 +289,14 @@ PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联
 
 模块 `review` · 权限 `admin` · 操作 `configuration_api_settings_get`
 
-后台配置：runtime,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity,retention_days,disk_limit_gb。密钥不会返回。
+后台配置：runtime（含 storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。
 
 
 ## PUT `/api/settings`
 
 模块 `review` · 权限 `admin` · 操作 `update_configuration_api_settings_put`
 
-保存 UpdateConfig，返回运行配置，修改写审计；模型 provider 切换需显式配置，故障不自动转在线模型。
+保存 UpdateConfig，返回运行配置，修改写审计；storage 原子同步到本机缓存，维护进程下一轮生效；模型 provider 切换需显式配置，故障不自动转在线模型。
 
 - JSON 请求体：`#/components/schemas/UpdateConfig`
 

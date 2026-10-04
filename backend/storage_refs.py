@@ -79,7 +79,13 @@ def read_waveform(reference, **kwargs):
         if Path(str(reference)).is_absolute():
             raise FileNotFoundError("Legacy evidence belongs to another deployment root") from None
         raise
-    return read(str(path), format="MSEED", **kwargs)
+    try:
+        return read(str(path), format="MSEED", **kwargs)
+    except FileNotFoundError:
+        if not path.is_relative_to((settings.data_dir / "waveforms").resolve()):
+            raise
+        from .waveform_archive import read_archived
+        return read(io.BytesIO(read_archived(path)), format="MSEED", **kwargs)
 
 
 def relay_waveform(payload):

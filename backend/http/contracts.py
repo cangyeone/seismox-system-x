@@ -6,7 +6,7 @@ from .policy import access_for
 
 # Keyed by handler, so multiple verbs still share the same domain contract.
 DESCRIPTIONS = {
-    "pipeline_status": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
+    "pipeline_status": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。",
     "monitoring": "管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。",
     "health": "进程存活：status/time/version；公网网关另返回 module=display。不能代表数据新鲜度。",
     "readiness": "数据库可读：status=ready,time；失败为 503。外部数据源和模型不可用不阻止就绪。",
@@ -34,8 +34,8 @@ DESCRIPTIONS = {
     "magnitude_job": "提交震级任务，202 返回 {id,status:queued}；region=R11…R15，状态从 /api/jobs 读取。",
     "sync_job": "提交外部目录/台站同步任务，202 返回 {id,status:queued}。",
     "jobs": "最近 50 个任务数组：id,kind,payload,status,progress,result,error,created_at,updated_at。payload/result 为 JSON 字符串；状态 queued/running/completed/failed。",
-    "configuration": "后台配置：runtime,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity,retention_days,disk_limit_gb。密钥不会返回。",
-    "update_configuration": "保存 UpdateConfig，返回运行配置，修改写审计；模型 provider 切换需显式配置，故障不自动转在线模型。",
+    "configuration": "后台配置：runtime（含 storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。",
+    "update_configuration": "保存 UpdateConfig，返回运行配置，修改写审计；storage 原子同步到本机缓存，维护进程下一轮生效；模型 provider 切换需显式配置，故障不自动转在线模型。",
     "login": "返回 authenticated,username,csrf,expires，设置 HttpOnly/SameSite=Strict Cookie；HTTPS 下 Secure。失败 401，同源拒绝 403，频繁失败 429。",
     "session": "返回 authenticated；已登录还含 username,csrf,expires。匿名访问不会自动创建管理员。",
     "logout": "撤销当前会话并删除 Cookie，返回 {ok:true}。",

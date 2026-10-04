@@ -1,4 +1,5 @@
 import Monitoring from "./Monitoring";
+import StorageStatus from "./StorageStatus";
 import { useEffect, useState } from "react";
 import { api, time, setCSRF } from "./api";
 import { Badge } from "./ui";
@@ -10,7 +11,7 @@ import {
   Save,
   RefreshCw,
 } from "lucide-react";
-type Values = Record<string, string | number>;
+type Values = Record<string, string | number | boolean>;
 export interface RuntimeSettings {
   revision: number;
   config: Record<string, Values>;
@@ -46,6 +47,7 @@ interface Config {
   cloud_llm: { configured: boolean };
 }
 const sections = [
+  ["storage", "循环存储与外部归档", "本地按期限或容量先到的限制清理最旧波形。外部归档不限期限，换盘挂载到相同路径后自动继续。正在写入、待处理的波形及独立保存的事件证据不会被循环清理。", "StoragePolicy"],
   [
     "phase",
     "震相筛选",
@@ -55,7 +57,7 @@ const sections = [
   [
     "association",
     "多台站关联",
-    "Python REAL · 区域台网。搜索网格上限 50,000 点，防止过密网格占满开发板。",
+    "Python REAL · 区域台网。搜索网格上限 50,000 点，防止过密网格占满计算资源。",
     "Association",
   ],
   [
@@ -72,6 +74,16 @@ const sections = [
   ],
 ];
 const labels: Record<string, string> = {
+  local_retention_hours: "本地保留期限 / 小时（0 = 不限期限）",
+  local_max_gb: "本地波形最大容量 / GiB（0 = 不限容量）",
+  local_reserve_gb: "本地最小剩余空间 / GiB",
+  local_warning_gb: "本地空间告警阈值 / GiB",
+  external_enabled: "启用外部硬盘归档",
+  external_mount: "外部硬盘挂载路径",
+  external_max_gb: "外部归档最大容量 / GiB（0 = 使用磁盘可用容量）",
+  external_reserve_gb: "外部磁盘最小剩余空间 / GiB",
+  external_warning_gb: "外部空间告警阈值 / GiB",
+  external_full_mode: "外部空间不足时",
   p_threshold: "P 震相置信度",
   s_threshold: "S 震相置信度",
   search_radius_deg: "关联搜索半径 / °",
@@ -235,6 +247,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
         </div>
       )}
       <Monitoring />
+      <StorageStatus />
       {draft && config && (
         <form
           className="admin-settings"
@@ -310,7 +323,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                         ? "REAL"
                         : group === "location"
                           ? "GRID"
-                          : "EDGE / LLM"}
+                          : group === "storage" ? "STORAGE" : "EDGE / LLM"}
                   </span>
                 </div>
                 <p className="admin-description">{description}</p>
@@ -324,10 +337,15 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                         className={typeof val === "string" ? "wide-field" : ""}
                       >
                         {labels[key] || key}
-                        {spec.enum ? (
+                        {spec.type === "boolean" ? (
+                          <select aria-label={labels[key] || key} value={String(val)} onChange={(e) => {
+                            setDirty(true); setNotice("");
+                            setDraft({ ...draft, config: { ...draft.config, [group]: { ...draft.config[group], [key]: e.target.value === "true" } } });
+                          }}><option value="false">关闭</option><option value="true">开启</option></select>
+                        ) : spec.enum ? (
                           <select
                             aria-label={labels[key] || key}
-                            value={val}
+                            value={typeof val === "boolean" ? String(val) : val}
                             onChange={(e) => {
                               setDirty(true);
                               setNotice("");
@@ -349,7 +367,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                                   ? "本地小模型（默认）"
                                   : v === "cloud"
                                     ? "在线大模型"
-                                    : v}
+                                    : v === "ring" ? "循环覆盖最旧归档" : v === "pause" ? "暂停归档，等待换盘" : v}
                               </option>
                             ))}
                           </select>
@@ -360,13 +378,13 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                                 ? "number"
                                 : "text"
                             }
-                            value={val}
+                            value={typeof val === "boolean" ? String(val) : val}
                             min={spec.minimum}
                             max={spec.maximum}
                             minLength={spec.minLength}
                             maxLength={spec.maxLength}
                             step={spec.type === "integer" ? "1" : "any"}
-                            required={!key.startsWith("cloud_")}
+                            required={!key.startsWith("cloud_") && key !== "external_mount"}
                             onChange={(e) => {
                               setDirty(true);
                               setNotice("");
@@ -389,6 +407,9 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                             }}
                           />
                         )}
+                        {key === "external_mount" && <small>填写部署机器上的挂载点，例如 /Volumes/SeismicData。只写入其中的 SeismicX-waveforms 专用目录；硬盘未接入时不会改写到系统盘。</small>}
+                        {key === "external_full_mode" && <small>两种模式都会告警。硬盘离线期间保留在本地循环缓冲内的数据可在重连后补写；已过期的数据无法自动找回。</small>}
+                        {key === "local_max_gb" && <small>期限和容量至少启用一项。仅统计连续波形缓冲，不包含事件对象、数据库及备份；这些数据不会自动删除。</small>}
                         {key === "broadcast_llm_provider" && (
                           <small>
                             统一用于演播解读、科普和区域摘要。在线模式使用下方接口与模型，密钥由部署环境管理。访客不能更改模型来源。

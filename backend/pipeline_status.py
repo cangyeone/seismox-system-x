@@ -47,6 +47,8 @@ def snapshot():
             "backend": settings.object_backend,
             "shared": settings.object_backend == "s3",
             "pinned_capture_files": pins,
+            "local": capture_store.state("storage:local"),
+            "external": capture_store.state("storage:external"),
         },
         "backfill": {
             "enabled": settings.backfill_enabled,

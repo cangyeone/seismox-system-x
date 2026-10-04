@@ -42,10 +42,10 @@ groups:
         labels: {severity: warning}
         annotations: {summary: '震相检测处理延迟'}
       - alert: DiskLow
-        expr: seismicx_disk_free_bytes < 5 * 1024 * 1024 * 1024
+        expr: seismicx_storage_local_low_space == 1 or (seismicx_disk_free_bytes < 5 * 1024 * 1024 * 1024 unless seismicx_storage_local_low_space)
         for: 1m
         labels: {severity: critical}
-        annotations: {summary: '磁盘不足 5 GiB；低于 2 GiB 将暂停采集'}
+        annotations: {summary: '本地磁盘达到配置的空间预警阈值；保护中的波形不会被强行删除'}
       - alert: DeadLetterPresent
         expr: seismicx_dead_letters > 0
         for: 30s
@@ -86,3 +86,18 @@ groups:
         for: 2m
         labels: {severity: critical}
         annotations: {summary: '科学任务租约到期后未被处理，检查 worker 与数据库'}
+      - alert: ExternalArchiveUnavailable
+        expr: seismicx_archive_enabled == 1 and seismicx_archive_available == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: '外部归档等待恢复：检查挂载、权限或容量；本地缓冲继续运行'}
+      - alert: ExternalArchiveSpaceLow
+        expr: seismicx_archive_enabled == 1 and seismicx_archive_low_space == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: '外部硬盘空间不足；按设置循环覆盖或等待换盘'}
+      - alert: ArchiveBufferExpired
+        expr: seismicx_archive_unarchived_expired_files_total > 0 and time() - seismicx_archive_last_unarchived_expiry < 3600
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: '存在未完成外部归档就已超过本地保留策略的波形；请检查硬盘或增加缓冲'}

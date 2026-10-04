@@ -74,7 +74,9 @@ def prepare(root):
                 env=env,
             )
             command([pg / "pg_verifybackup", folder / "postgres"])
-            for name in ["capture.sqlite3"]:
+            for name in ["capture.sqlite3", "archive.sqlite3"]:
+                if name == "archive.sqlite3" and not (root / "runtime" / name).exists():
+                    continue
                 with (
                     sqlite3.connect(root / "runtime" / name) as src,
                     sqlite3.connect(folder / name) as dst,
@@ -94,10 +96,23 @@ def prepare(root):
                     ["git", "-C", str(root / "app"), "rev-parse", "HEAD"], text=True
                 ).strip(),
             }
+            policy_path = root / "runtime/storage-policy.json"
+            policy = (
+                json.loads(policy_path.read_text()).get("policy", {})
+                if policy_path.exists()
+                else {}
+            )
+            manifest["external_archive"] = {
+                "enabled": bool(policy.get("external_enabled")),
+                "included": False,
+                "scope": "removable-history-tier-not-an-independent-backup",
+            }
             # Explicit allowlist excludes keys unrelated to SeismicX and all caches.
             config = folder / "config"
             config.mkdir(mode=0o700)
             shutil.copy2(root / "app/.env", config / "application.env")
+            if policy_path.exists():
+                shutil.copy2(policy_path, config / "storage-policy.json")
             for source, name in [
                 (root / "config", "deployment"),
                 (root / "infra/config", "infrastructure"),

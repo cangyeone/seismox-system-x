@@ -41,7 +41,16 @@ def verify_files(snapshot):
             ).fetchone()
             else 0
         )
+    archive_receipts = 0
+    if (snapshot / "archive.sqlite3").exists():
+        with sqlite3.connect(snapshot / "archive.sqlite3") as archive:
+            assert archive.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            archive_receipts = archive.execute("SELECT count(*) FROM files").fetchone()[
+                0
+            ]
     return {
+        "archive_receipts": archive_receipts,
+        "external_archive_included": False,
         "waveform_files": len(manifest["files"]),
         "evidence_files": len(manifest["files"]),
         "object_files": sum(

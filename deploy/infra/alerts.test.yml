@@ -24,4 +24,30 @@ tests:
         alertname: DiskLow
         exp_alerts:
           - exp_labels: {instance: local, severity: critical}
-            exp_annotations: {summary: '磁盘不足 5 GiB；低于 2 GiB 将暂停采集'}
+            exp_annotations: {summary: '本地磁盘达到配置的空间预警阈值；保护中的波形不会被强行删除'}
+  - interval: 15s
+    input_series:
+      - series: 'seismicx_archive_enabled{instance="local"}'
+        values: '1x16'
+      - series: 'seismicx_archive_available{instance="local"}'
+        values: '0x16'
+      - series: 'seismicx_archive_low_space{instance="local"}'
+        values: '1x16'
+      - series: 'seismicx_disk_free_bytes{instance="local"}'
+        values: '3221225472x16'
+      - series: 'seismicx_storage_local_low_space{instance="local"}'
+        values: '0x16'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ExternalArchiveUnavailable
+        exp_alerts:
+          - exp_labels: {instance: local, severity: warning}
+            exp_annotations: {summary: '外部归档等待恢复：检查挂载、权限或容量；本地缓冲继续运行'}
+      - eval_time: 3m
+        alertname: ExternalArchiveSpaceLow
+        exp_alerts:
+          - exp_labels: {instance: local, severity: warning}
+            exp_annotations: {summary: '外部硬盘空间不足；按设置循环覆盖或等待换盘'}
+      - eval_time: 3m
+        alertname: DiskLow
+        exp_alerts: []

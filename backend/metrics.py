@@ -36,6 +36,41 @@ def metrics():
 
     created = {}
     gauge("disk_free_bytes", shutil.disk_usage(settings.data_dir).free)
+    try:
+        from .storage_policy import read as storage_policy
+
+        policy = storage_policy()
+        gauge(
+            "storage_local_low_space",
+            int(
+                shutil.disk_usage(settings.data_dir).free
+                < policy.local_warning_gb * 1024**3
+            ),
+        )
+        local = capture_store.state("storage:local") or {}
+        archive = capture_store.state("storage:external") or {}
+        gauge("storage_local_bytes", local.get("used_bytes"))
+        gauge("storage_local_blocked", int(bool(local.get("error"))))
+        gauge(
+            "archive_unarchived_expired_files_total",
+            local.get("unarchived_expired_files", 0),
+        )
+        gauge(
+            "archive_last_unarchived_expiry", local.get("last_unarchived_expiry") or 0
+        )
+        gauge("archive_enabled", int(policy.external_enabled))
+        if policy.external_enabled:
+            fresh = time.time() - archive.get("checked_at", 0) < 180
+            gauge(
+                "archive_available",
+                int(fresh and archive.get("state") in ("ready", "warning")),
+            )
+            gauge("archive_low_space", int(bool(archive.get("low_space"))))
+            gauge("archive_free_bytes", archive.get("free_bytes"))
+            gauge("archive_used_bytes", archive.get("used_bytes"))
+            gauge("archive_pending_files", archive.get("pending_files"))
+    except Exception:
+        gauge("storage_policy_readable", 0)
     from .processes import application_commands
 
     for name in [*application_commands("python"), "watchdog", "guardian"]:
