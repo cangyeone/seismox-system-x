@@ -144,6 +144,7 @@ def metrics():
                 ("detected_stations", "processed_stations"),
                 ("picking_active_stations", "active_stations"),
                 ("picking_windows", "windows"),
+                ("picking_backlog_windows", "backlog_windows"),
                 ("picking_pending_candidates", "pending_picks"),
                 ("picking_buffer_bytes", "buffer_bytes"),
                 ("picking_discarded_on_gap", "discarded_on_gap"),

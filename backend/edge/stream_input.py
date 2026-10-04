@@ -51,6 +51,9 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
     # Padding reduces FFT edge effects for non-100 Hz sources; no padding enters
     # the network. The accepted samples are kept unchanged in the station ring.
     guard = 2
+    # Very low target rates may represent hours. Warm those windows in bounded
+    # raw-time chunks instead of loading hours of high-rate source data at once.
+    stop = min(stop, start + math.ceil(600 * rate))
     begin, finish = start / rate + origin - guard, stop / rate + origin + guard
     files = rows(
         "SELECT path FROM waveform_files WHERE station_id=? AND end>=? AND start<=? ORDER BY start LIMIT 128",
@@ -68,7 +71,9 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
             (station["id"], text_time(stop + guard * rate, rate, origin)),
         )
         if later:
-            first = math.ceil((float(UTCDateTime(later[0]["start"])) - origin) * rate)
+            first = math.ceil(
+                (float(UTCDateTime(later[0]["start"])) - origin) * rate - 1e-3
+            )
             width = stop - start
             return read_samples(station, first, first + width, rate, native, origin)
     stream = Stream()
@@ -99,13 +104,28 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
     right = min(t.stats.endtime for t in traces)
     if right <= left:
         raise ValueError("三分量共同时间段不足")
+    size = math.floor((right - left) * fs + 1e-4) + 1
     for trace in traces:
-        trace.trim(left, right, nearest_sample=False)
-    if (
-        max(t.stats.starttime for t in traces) - min(t.stats.starttime for t in traces)
-        > 0.001
-    ):
-        raise ValueError("三分量采样时钟未对齐")
+        offset = (left - trace.stats.starttime) * fs
+        nearest = round(offset)
+        if abs(offset - nearest) < 1e-3:
+            # Integer sample slicing avoids ObsPy trim rounding a microsecond
+            # discrepancy into a whole-sample shift at high sampling rates.
+            trace.data = trace.data[nearest : nearest + size]
+        else:
+            if native:
+                raise ValueError("三分量原始采样时钟未对齐；原始模式禁止插值")
+            # Explicit resampling mode can align sub-sample clock offsets.
+            # Both interpolation endpoints must be valid: never bridge a gap.
+            source = np.asarray(trace.data, dtype=np.float64)
+            bad = np.ma.getmaskarray(trace.data) | ~np.isfinite(source)
+            positions = offset + np.arange(size)
+            low = np.floor(positions).astype(int)
+            high = np.minimum(low + 1, len(source) - 1)
+            weight = positions - low
+            values = source[low] * (1 - weight) + source[high] * weight
+            trace.data = np.ma.array(values, mask=bad[low] | bad[high])
+        trace.stats.starttime = left
     size = min(len(t) for t in traces)
     valid = np.ones(size, bool)
     for trace in traces:
@@ -119,10 +139,10 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
         segment_end = traces[0].stats.starttime + int(b - 1) / fs
         padding = guard if not native and fs != rate else 0
         lo = max(
-            start, math.ceil((float(segment_start) + padding - origin) * rate - 1e-4)
+            start, math.ceil((float(segment_start) + padding - origin) * rate - 1e-3)
         )
         hi = min(
-            stop, math.floor((float(segment_end) - padding - origin) * rate + 1e-4) + 1
+            stop, math.floor((float(segment_end) - padding - origin) * rate + 1e-3) + 1
         )
         if hi <= lo:
             continue

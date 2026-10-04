@@ -294,6 +294,13 @@ def test_stations_are_combined_in_one_batch_and_no_new_samples_do_not_infer(
     count = len(captured)
     assert worker.tick(config)["windows"] == 0
     assert len(captured) == count
+    now += 120
+    later = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    with connect() as con:
+        con.execute("UPDATE stations SET last_sample=?", (later,))
+    result = worker.tick(config)
+    assert result["windows"] == 12  # bounded catch-up: four windows per station
+    assert result["backlog_windows"] > 0 and result["lagging"]
 
 
 def test_expired_raw_cursor_resumes_at_next_archived_segment(isolated, monkeypatch):
@@ -360,6 +367,7 @@ def test_association_process_restores_native_checkpoint_without_inference(
         "diff": True,
         "sampling_mode": "native",
         "model": MODEL_SHA256,
+        "version": 2,
     }
     with connect() as con:
         con.execute(
@@ -397,3 +405,42 @@ def test_native_retention_survives_independent_storage_process(isolated, monkeyp
     assert picker_history() > 4 * 10240
     publish(config["storage"], 11, configuration=config)
     assert picker_history() < 2000
+
+
+def test_subsample_component_clock_alignment_is_only_allowed_when_resampling(
+    isolated, monkeypatch
+):
+    from obspy import read
+    from backend.edge.stream_input import read_samples
+
+    station, stamp = write_stream(isolated, monkeypatch, offset=0)
+    path = isolated / "waves.mseed"
+    stream = read(path)
+    stream[1].stats.starttime += 0.005  # fraction of a 40 Hz sample
+    stream[1].data = np.ma.array(stream[1].data, mask=False)
+    stream[1].data.mask[1600:2000] = True
+    stream.split().write(str(path), format="MSEED")
+    start = round((stamp + 25) * 40)
+    with pytest.raises(ValueError, match="禁止插值"):
+        read_samples(station, start, start + 1600, 40, native=True)
+    actual, data = read_samples(station, start, start + 1600, 40)
+    assert actual == start and 500 < len(data) < 601
+    assert np.isfinite(data).all()  # stops at the first actual gap
+
+
+def test_microsecond_header_rounding_does_not_create_artificial_sample_gaps(
+    isolated, monkeypatch
+):
+    from obspy import read
+    from backend.edge.stream_input import read_samples
+
+    station, stamp = write_stream(isolated, monkeypatch, rate=200, offset=0)
+    path = isolated / "waves.mseed"
+    stream = read(path)
+    stream[1].stats.starttime += 0.000001
+    stream.write(str(path), format="MSEED")
+    start = round((stamp + 3) * 100)
+    for offset in range(0, 3072, 1024):
+        actual, data = read_samples(station, start + offset, start + offset + 1024, 100)
+        assert actual == start + offset
+        assert data.shape == (1024, 3)

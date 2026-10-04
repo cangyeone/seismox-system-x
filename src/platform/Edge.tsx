@@ -16,6 +16,7 @@ interface EdgeState {
     interval_seconds?: number;
     processed_stations: number;
     windows?: number;
+    backlog_windows?: number;
     pending_picks?: number;
     warmup_stations?: number;
     sample_rates_hz?: number[];
@@ -161,7 +162,7 @@ export default function EdgePage() {
             <dt>计算进度</dt>
             <dd>
               {edge?.lagging
-                ? "处理积压，请减小订阅规模"
+                ? `${edge.backlog_windows ?? 0} 个窗口待追赶；检查三分量完整性与处理耗时`
                 : edge
                   ? "本周期计算已完成"
                   : "等待连续数据"}

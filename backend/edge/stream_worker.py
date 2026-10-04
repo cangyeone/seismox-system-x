@@ -47,7 +47,7 @@ class StreamingWorker:
             "diff": config["use_diff"],
             "sampling_mode": config["sampling_mode"],
             "model": MODEL_SHA256,
-            "version": 1,
+            "version": 2,
         }
         saved = state(self.checkpoint_key(sid))
         checkpoint = (
@@ -65,6 +65,7 @@ class StreamingWorker:
 
     def load(self, station, config, stamp):
         entry = self.station(station, config)
+        entry["station"] = station
         buffer = entry["buffer"]
         spec = buffer.spec
         latest = datetime.fromisoformat(
@@ -75,6 +76,7 @@ class StreamingWorker:
             math.floor((latest - spec.time_offset) * spec.sample_rate) + 1,
         )
         available_stop = stop
+        entry["available_stop"] = available_stop
         begin = buffer.end
         if begin is None:
             begin = stop // spec.step * spec.step - spec.window
@@ -238,6 +240,19 @@ class StreamingWorker:
         active = [e for e in self.stations.values() if e["buffer"].windows]
         self.active = active
         rates = sorted({e["buffer"].spec.sample_rate for e in active})
+        backlog = sum(
+            max(
+                0,
+                1
+                + (
+                    e["available_stop"]
+                    - e["buffer"].next_start
+                    - e["buffer"].spec.window
+                )
+                // e["buffer"].spec.step,
+            )
+            for e in active
+        )
         report = {
             "heartbeat": now(),
             "mode": "sample-driven-batch-v3",
@@ -261,6 +276,7 @@ class StreamingWorker:
             if lags
             else None,
             "windows": windows,
+            "backlog_windows": backlog,
             "picks": fixed,
             "pending_picks": sum(e["buffer"].provisional_count for e in active),
             "buffer_bytes": sum(
@@ -295,7 +311,7 @@ class StreamingWorker:
                 for e in active[:32]
             ],
         }
-        report["lagging"] = any(e["buffer"].ready for e in active)
+        report["lagging"] = backlog > 0
         if self.engine:
             state(
                 "npu",

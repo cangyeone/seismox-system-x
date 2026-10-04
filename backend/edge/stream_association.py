@@ -211,6 +211,7 @@ def load_active(configuration):
                 "diff": cfg["use_diff"],
                 "sampling_mode": cfg["sampling_mode"],
                 "model": MODEL_SHA256,
+                "version": 2,
             }.items()
         ):
             continue
