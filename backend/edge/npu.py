@@ -34,6 +34,8 @@ def npu_lease(timeout=120):
 
 
 class NativeEngine:
+    backend = "BM1684X FP16"
+
     def __init__(self, model=None, library=None):
         model = Path(model or settings.npu_model)
         self.model_sha256 = hashlib.sha256(model.read_bytes()).hexdigest()
@@ -134,6 +136,6 @@ def infer_series(series, engine):
         "inference_seconds": engine.seconds - seconds_before,
         "station_windows": sum((len(d) + STRIDE - 1) // STRIDE for d in series),
         "batch_size": engine.batch,
-        "backend": "BM1684X FP16",
+        "backend": getattr(engine, "backend", "unknown"),
         "model_sha256": getattr(engine, "model_sha256", None),
     }

@@ -73,14 +73,14 @@ export default function EdgePage() {
       <div className="page-heading">
         <div>
           <h1>边缘推理</h1>
-          <p>BM1684X · 连续三分量处理 · 区域关联与定位</p>
+          <p>{npu?.backend || state?.backend || "推理服务"} · 连续三分量处理 · 区域关联与定位</p>
         </div>
         <span className="badge reviewed">{state?.backend || "加载中"}</span>
       </div>
       {error && <div className="alert error-text">{error}</div>}
       {!state?.enabled && (
         <div className="alert">
-          此部署尚未启用 NPU 连续处理；CPU 编目仍可使用。
+          此部署尚未启用连续处理；手动编目仍可使用。
         </div>
       )}
       <div className="metrics">
@@ -95,7 +95,7 @@ export default function EdgePage() {
         </div>
         <div>
           <span>
-            <Cpu size={15} /> NPU 计算时间
+            <Cpu size={15} /> 模型计算时间
           </span>
           <b>
             {value(npu?.inference_seconds, 3)}
@@ -147,10 +147,10 @@ export default function EdgePage() {
                   ? "本周期计算已完成"
                   : "等待连续数据"}
             </dd>
-            <dt>本地 2B 模型</dt>
+            <dt>本地模型 {state?.llm?.model || ""}</dt>
             <dd>
               {state?.llm?.busy
-                ? "分析中 · 震相推理等待 NPU"
+                ? "分析中 · 与震相推理协调计算资源"
                 : "可用 · 按需调用"}
             </dd>
             <dt>剩余磁盘</dt>
@@ -164,9 +164,9 @@ export default function EdgePage() {
           </div>
           <dl>
             <dt>震相模型</dt>
-            <dd>PNSN v3 · FP16 · Pg / Sg / Pn / Sn</dd>
+            <dd>PNSN v3 · {npu?.backend || state?.backend} · Pg / Sg / Pn / Sn</dd>
             <dt>每批输入</dt>
-            <dd>8 × 3 × 10,240 · 100 Hz</dd>
+            <dd>{npu?.batch_size ?? 8} × 3 × 10,240 · 100 Hz</dd>
             <dt>当前配置容量</dt>
             <dd>{state?.max_stations} 台（受数据完整性影响）</dd>
             <dt>计算基准</dt>
@@ -212,7 +212,7 @@ export default function EdgePage() {
                   </td>
                   <td className="mono">{time(p.time)}</td>
                   <td>{p.score.toFixed(3)}</td>
-                  <td>BM1684X</td>
+                  <td>{npu?.backend || state?.backend}</td>
                 </tr>
               ))}
             </tbody>

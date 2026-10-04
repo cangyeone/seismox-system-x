@@ -32,7 +32,14 @@ def pick_files(paths, requested, args):
 
     skill = skill_module()
     if _engine is None:
-        _engine = NativeEngine()
+        if settings.inference_backend == "bm1684x":
+            _engine = NativeEngine()
+        elif settings.inference_backend in {"mps", "torch-cpu"}:
+            from .torch_engine import TorchEngine
+
+            _engine = TorchEngine("mps" if settings.inference_backend == "mps" else "cpu")
+        else:
+            raise RuntimeError("Unsupported continuous picking backend")
     started = time.perf_counter()
 
     def read_input(path, headonly=False):
@@ -165,7 +172,7 @@ def pick_files(paths, requested, args):
                     "polarity": polarity,
                     "polarity_quality": quality,
                     "polarity_score": str(polarity_score),
-                    "picker": "PNSN v3 / BM1684X FP16",
+                    "picker": "PNSN v3 / " + _engine.backend,
                 }
             )
     state(
@@ -211,5 +218,5 @@ def run_pick(arguments):
     if args.errors:
         skill.write_csv_rows(args.errors, errors, ["path", "error"])
     if errors and not picks and len(errors) >= len(paths):
-        raise RuntimeError("NPU拾取输入失败：" + str(errors[:3]))
+        raise RuntimeError("震相拾取输入失败：" + str(errors[:3]))
     return picks

@@ -45,6 +45,27 @@ def test_suppression_boundary_and_phase_independence():
     assert set(map(tuple, picks[:, :2].astype(int))) == {(0, 400), (0, 701), (1, 401)}
 
 
+def test_torch_engine_matches_pinned_dense_probabilities(tmp_path, monkeypatch):
+    import torch
+    from backend.config import settings
+    from backend.edge.torch_engine import TorchEngine
+
+    model_path = settings.skill_dir / "assets/models/pnsn.v3.jit"
+    if not model_path.exists():
+        pytest.skip("Pinned model is installed by the deployment workflow")
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    engine = TorchEngine("cpu", batch=2)
+    model = torch.jit.load(str(model_path), map_location="cpu").eval()
+    data = np.random.default_rng(12).normal(size=(2, 3, SEQUENCE)).astype(np.float32)
+    with torch.inference_mode():
+        expected = model.model(torch.from_numpy(data)).numpy()
+    np.testing.assert_allclose(engine.infer(data), expected, rtol=1e-4, atol=1e-5)
+    assert engine.calls == 1
+    assert engine.backend == "PyTorch CPU FP32"
+    with pytest.raises(ValueError):
+        engine.infer(data[:1])
+
+
 def test_z_utc_window_works_on_python310():
     from backend.schemas import WindowInput
 

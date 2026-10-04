@@ -101,8 +101,8 @@ const labels: Record<string, string> = {
   platform_name: "系统名称",
   catalog_poll_seconds: "全球 / 中国目录轮询 / s",
   broadcast_ai_interval_seconds: "自动 AI 解读最小间隔 / s",
-  edge_interval_seconds: "NPU 推理周期 / s",
-  edge_window_seconds: "NPU 波形窗口 / s",
+  edge_interval_seconds: "震相推理周期 / s",
+  edge_window_seconds: "震相波形窗口 / s",
   edge_max_input_lag_seconds: "允许输入数据延迟 / s",
   edge_max_stations: "每轮最大处理台站数",
   edge_input_delay_seconds: "波形缓冲等待 / s",
@@ -406,7 +406,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                     在线 API
                     密钥由部署环境安全配置，不向浏览器返回。在线接口已配置：
                     {config.cloud_llm.configured ? "是" : "否"}
-                    。本机演播使用开发板的本地模型解读。
+                    。本机演播使用当前配置的本地模型解读。
                   </p>
                 )}
               </section>

@@ -9,7 +9,7 @@ import httpx
 from .config import settings
 from .db import rows, one, connect, now
 from .broadcast_feeds import distance
-from .broadcast_context import research, messages_for, decode_brief
+from .broadcast_context import research, messages_for, decode_brief, ground_science
 from .analysis import complete
 from .runtime_settings import refresh
 
@@ -55,7 +55,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v3:" + stamp + ":" + fingerprint(event)
+    return "brief-v4:" + stamp + ":" + fingerprint(event)
 
 
 def cached(key):
@@ -248,7 +248,9 @@ class BroadcastService:
                 messages, bound, output = messages_for(event, context)
                 self.last_ai = time.monotonic()
                 payload, model = await complete(messages, output, provider)
-                prose = decode_brief(payload["choices"][0]["message"]["content"])
+                prose = ground_science(
+                    decode_brief(payload["choices"][0]["message"]["content"]), context
+                )
                 save(
                     key,
                     {

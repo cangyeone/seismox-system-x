@@ -51,7 +51,7 @@ class CatalogReports:
                 await asyncio.sleep(max(0, 30 - (time.monotonic() - self.last_start)))
                 self.entries[key]["data"] = {
                     "status": "building",
-                    "message": "本地小模型分析中，与震相检测共享 NPU",
+                    "message": "本地小模型分析中，与震相检测协调计算资源",
                 }
                 self.last_start = time.monotonic()
                 refresh()

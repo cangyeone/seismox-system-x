@@ -287,8 +287,8 @@ def main():
     init_db()
     lock = (settings.data_dir / "edge-worker.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if settings.inference_backend != "bm1684x":
-        raise RuntimeError("Continuous edge worker requires BM1684X backend")
+    if settings.inference_backend not in {"bm1684x", "mps", "torch-cpu"}:
+        raise RuntimeError("Continuous worker requires bm1684x, mps, or torch-cpu")
     while True:
         started = time.monotonic()
         try:

@@ -52,6 +52,7 @@ interface Brief {
   analysis?: string;
   geology?: string;
   science?: string;
+  science_generation?: "model" | "source_fallback";
   context?: Context;
   model?: string;
   provider?: string;
@@ -545,11 +546,11 @@ export default function BroadcastStage({
                     {brief?.status === "building"
                       ? brief.provider === "cloud"
                         ? "区域资料已就绪 · 正在请求在线模型"
-                        : "区域资料已就绪 · 等待 NPU 空闲时生成"
+                        : "区域资料已就绪 · 等待计算资源空闲时生成"
                       : brief?.status === "unavailable"
                         ? "资料与目录仍可查看"
                         : brief?.provider === "local"
-                          ? "解读按事件缓存 · 震相检测与模型共享 NPU"
+                          ? "解读按事件缓存 · 震相检测与模型协调计算资源"
                           : "解读按事件与模型缓存"}
                   </div>
                 )}
@@ -630,7 +631,9 @@ export default function BroadcastStage({
                 </p>
               </div>
               <small className="science-provenance">
-                {brief?.science
+                {brief?.science_generation === "source_fallback"
+                  ? "公开科普资料 · 已核实文本"
+                  : brief?.science
                   ? `${modelLabel} · 依据公开科普资料`
                   : `公开科普资料 · ${brief?.status === "unavailable" ? "模型暂不可用" : modelLabel + "解读生成中"}`}
               </small>

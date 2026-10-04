@@ -143,6 +143,20 @@ def test_grounded_model_budget_and_json_validation(database):
     assert fingerprint(e) != fingerprint(revised)
 
 
+def test_science_does_not_publish_invented_magnitude_energy_ratios():
+    from backend.broadcast_context import ground_science
+
+    context = {"science": "震级采用对数刻度，不能直接推断实际震感。"}
+    prose = {"analysis": "震情", "geology": "地质", "science": "3.3级地震的能量是10级地震的1/10000。"}
+    guarded = ground_science(prose, context)
+    assert guarded["science"] == context["science"]
+    assert guarded["science_generation"] == "source_fallback"
+    assert guarded["analysis"] == prose["analysis"]
+    source = {"science": "每增加1级，振幅约增加10倍。"}
+    grounded = {**prose, "science": "震级增加1级时，振幅约为10倍。"}
+    assert ground_science(grounded, source)["science_generation"] == "model"
+
+
 def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
     event = insert()
 

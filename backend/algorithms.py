@@ -43,11 +43,11 @@ def run_skill(args, work):
         model = settings.skill_dir / "assets/models/pnsn.v3.jit"
         if hashlib.sha256(model.read_bytes()).hexdigest() != MODEL_SHA256:
             raise RuntimeError("PNSN 模型校验失败")
-        if settings.inference_backend == "bm1684x":
+        if settings.inference_backend in {"bm1684x", "mps", "torch-cpu"}:
             from .edge.picker import run_pick
 
             with (work / "commands.jsonl").open("a") as handle:
-                handle.write(json.dumps(["BM1684X", *map(str, args)]) + "\n")
+                handle.write(json.dumps([settings.inference_backend, *map(str, args)]) + "\n")
             run_pick(args)
             return
     command = [sys.executable, str(script), *map(str, args)]

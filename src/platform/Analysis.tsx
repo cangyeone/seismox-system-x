@@ -63,7 +63,7 @@ export default function AnalysisPage() {
         setProgress(
           provider === "cloud"
             ? "在线模型正在生成报告…"
-            : "本地小模型分析中，等待 NPU 任务完成…",
+            : "本地小模型分析中，等待推理任务完成…",
         );
         const result = await api<AnalysisResult>("/analysis", {
           method: "POST",
@@ -251,7 +251,7 @@ export default function AnalysisPage() {
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                   >
-                    <option value="local">本地小模型 / 开发板 2B</option>
+                    <option value="local">本地小模型</option>
                     <option value="cloud">在线大模型</option>
                   </select>
                 </div>
@@ -310,7 +310,7 @@ export default function AnalysisPage() {
         <div className="analysis-caveats">
           {result?.mode === "llm" && (
             <p>
-              模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，2B
+              模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，本地
               模型仍可能出现推理错误。
             </p>
           )}
