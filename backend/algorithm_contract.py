@@ -13,7 +13,7 @@ def engine_status():
         "revision": SKILL_REVISION,
         "picker": "PNSN v3 / Pg,Sg,Pn,Sn",
         "association": "SeismicX Python REAL",
-        "location": "SeismicX grid baseline",
+        "location": "Bayes Location（独立经纬度 / 投影走时模型）或原有 grid",
         "domain": "区域地震 ≤2000 km；均匀速度基线需区域标定",
         "model_sha256": MODEL_SHA256,
         "inference_backend": settings.inference_backend,

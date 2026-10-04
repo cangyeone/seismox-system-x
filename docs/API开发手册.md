@@ -1,6 +1,6 @@
 # API 开发手册
 
-本手册对应 3.5.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
+本手册对应 3.6.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
 
 ## 入口与边界
 
@@ -150,3 +150,5 @@ PostgreSQL、采集存储、三类 JetStream 消息、事务提交与 ACK 顺序
 ## 3.5 实时计算集群
 
 `GET /api/edge/status.cluster` 与 `GET /api/admin/pipeline.stream_cluster` 返回同一脱敏集群结构，字段见接口索引。`nodes.report` 包括 assigned_stations、active_stations、over_capacity、backlog_windows、error_stations、windows、cycle_seconds 等最近周期计数；不是累积计数。离线节点保留最近记录供诊断，不能把旧计数当成当前吞吐。分片租约和共享拾取进度的事务接口见 `backend/edge/leases.py`、`checkpoints.py`；关联时间片契约见 `association_plan.py`。部署前提与切换顺序见 [多机部署说明](多机拾取与关联部署.md)。
+
+3.6 的定位模型注册信息由 `GET /api/settings` 返回，独立模型/投影/采样参数在 `config.location` 保存。自动编目和人工重定位共用不可变模型任务快照，模型文件通过共享对象引用分发。完整契约见[贝叶斯定位与走时模型](贝叶斯定位与走时模型.md)。

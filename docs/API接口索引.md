@@ -245,7 +245,7 @@ Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[
 
 模块 `review` · 权限 `admin` · 操作 `relocate_job_api_events__eid__relocate_post`
 
-提交定位任务，202 返回 {id,status:queued}；算法、速度模型和质量结果进入目录与证据。
+提交定位任务，202 返回 {id,status:queued}；算法、走时模型哈希、坐标模式、后验质量结果进入目录与证据；定位配置在后台选择。
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 - JSON 请求体：`#/components/schemas/LocationInput`
@@ -328,7 +328,7 @@ PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联
 
 模块 `review` · 权限 `admin` · 操作 `configuration_api_settings_get`
 
-后台配置：runtime（含 picking 连续批量滑窗/目标或原始采样率，storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。picking 默认 10240 点窗口、1024 点步长、100 Hz 重采样、原始+差分批量；native 禁止重采样。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。
+另含 location_models={engine,models}；config.location 支持独立经纬度/投影模型、投影参数和 Bayes Location 采样参数。后台配置：runtime（含 picking 连续批量滑窗/目标或原始采样率，storage 循环缓冲/外部归档策略）,runtime_schema,algorithms,llm,cloud_llm,seedlink,queue_capacity。picking 默认 10240 点窗口、1024 点步长、100 Hz 重采样、原始+差分批量；native 禁止重采样。外部归档不设期限；本地期限和容量至少启用一项。密钥不会返回。
 
 
 ## PUT `/api/settings`

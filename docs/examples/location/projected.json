@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "coordinate_mode": "projected",
+  "source_bounds": [[-35, 35], [-35, 35], [0, 30]],
+  "receiver_bounds": [[-35, 35], [-35, 35], [-2, 2]],
+  "projection": {
+    "kind": "AEQD", "lon0": 0, "lat0": 0,
+    "zone": 31, "south": false,
+    "x_offset_km": 0, "y_offset_km": 0
+  },
+  "depth_datum": "mean_sea_level",
+  "phase_definition": "first_arrival"
+}

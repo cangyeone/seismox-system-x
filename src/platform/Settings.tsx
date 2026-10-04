@@ -1,3 +1,9 @@
+import LocationSettings, {
+  locationLabels,
+  locationOptions,
+  locationFieldVisible,
+  type LocationRegistry,
+} from "./LocationSettings";
 import Users from "./Users";
 import type { AdminSession } from "./auth";
 import Monitoring from "./Monitoring";
@@ -20,6 +26,7 @@ export interface RuntimeSettings {
   updated_at: string | null;
 }
 interface Config {
+  location_models?: LocationRegistry;
   runtime: RuntimeSettings;
   runtime_schema: {
     $defs: Record<
@@ -49,8 +56,18 @@ interface Config {
   cloud_llm: { configured: boolean };
 }
 const sections = [
-  ["picking", "连续滑窗与批量拾取", "PNSN v3 · 默认每新增 1024 点触发一次，输入 10240 点三分量。原始与差分分支批量计算，重叠区按最高概率保留，退出重叠区并完成相邻峰抑制后才固定。", "Picking"],
-  ["storage", "循环存储与外部归档", "本地按期限或容量先到的限制清理最旧波形。外部归档不限期限，换盘挂载到相同路径后自动继续。正在写入、待处理的波形及独立保存的事件证据不会被循环清理。", "StoragePolicy"],
+  [
+    "picking",
+    "连续滑窗与批量拾取",
+    "PNSN v3 · 默认每新增 1024 点触发一次，输入 10240 点三分量。原始与差分分支批量计算，重叠区按最高概率保留，退出重叠区并完成相邻峰抑制后才固定。",
+    "Picking",
+  ],
+  [
+    "storage",
+    "循环存储与外部归档",
+    "本地按期限或容量先到的限制清理最旧波形。外部归档不限期限，换盘挂载到相同路径后自动继续。正在写入、待处理的波形及独立保存的事件证据不会被循环清理。",
+    "StoragePolicy",
+  ],
   [
     "phase",
     "震相筛选",
@@ -66,7 +83,7 @@ const sections = [
   [
     "location",
     "震源定位",
-    "Skill 网格定位 · 均匀速度基线。正式目录需结合区域速度模型与人工复核。",
+    "Bayes Location · 经纬度与投影公里坐标使用独立走时模型；定位结果包含不确定性与链间诊断。",
     "Location",
   ],
   [
@@ -77,6 +94,7 @@ const sections = [
   ],
 ];
 const labels: Record<string, string> = {
+  ...locationLabels,
   local_retention_hours: "本地保留期限 / 小时（0 = 不限期限）",
   local_max_gb: "本地波形最大容量 / GiB（0 = 不限容量）",
   local_reserve_gb: "本地最小剩余空间 / GiB",
@@ -224,10 +242,12 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
       .catch((e) => setError(e.message));
   useEffect(() => {
     load();
-    api<AdminSession>("/auth/session").then((s) => {
-      setUsername(s.username || "");
-      setSession(s);
-    }).catch(e => setError(e.message));
+    api<AdminSession>("/auth/session")
+      .then((s) => {
+        setUsername(s.username || "");
+        setSession(s);
+      })
+      .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -336,112 +356,216 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                       : group === "association"
                         ? "REAL"
                         : group === "location"
-                          ? "GRID"
-                          : group === "storage" ? "STORAGE" : "EDGE / LLM"}
+                          ? draft.config.location.method === "bayes"
+                            ? "BAYES"
+                            : "GRID"
+                          : group === "storage"
+                            ? "STORAGE"
+                            : "EDGE / LLM"}
                   </span>
                 </div>
                 <p className="admin-description">{description}</p>
+                {group === "location" && (
+                  <LocationSettings
+                    values={draft.config.location}
+                    registry={config.location_models}
+                    onChange={(patch) => {
+                      setDirty(true);
+                      setNotice("");
+                      setDraft({
+                        ...draft,
+                        config: {
+                          ...draft.config,
+                          location: { ...draft.config.location, ...patch },
+                        },
+                      });
+                    }}
+                  />
+                )}
                 <div className="admin-fields">
-                  {Object.entries(draft.config[group]).map(([key, val]) => {
-                    const spec =
-                      config.runtime_schema.$defs[schema].properties[key];
-                    return (
-                      <label
-                        key={key}
-                        className={typeof val === "string" ? "wide-field" : ""}
-                      >
-                        {labels[key] || key}
-                        {spec.type === "boolean" ? (
-                          <select aria-label={labels[key] || key} value={String(val)} onChange={(e) => {
-                            setDirty(true); setNotice("");
-                            setDraft({ ...draft, config: { ...draft.config, [group]: { ...draft.config[group], [key]: e.target.value === "true" } } });
-                          }}><option value="false">关闭</option><option value="true">开启</option></select>
-                        ) : spec.enum ? (
-                          <select
-                            aria-label={labels[key] || key}
-                            value={typeof val === "boolean" ? String(val) : val}
-                            onChange={(e) => {
-                              setDirty(true);
-                              setNotice("");
-                              setDraft({
-                                ...draft,
-                                config: {
-                                  ...draft.config,
-                                  [group]: {
-                                    ...draft.config[group],
-                                    [key]: e.target.value,
+                  {Object.entries(draft.config[group])
+                    .filter(
+                      ([key]) =>
+                        group !== "location" ||
+                        locationFieldVisible(key, draft.config.location),
+                    )
+                    .map(([key, val]) => {
+                      const spec =
+                        config.runtime_schema.$defs[schema].properties[key];
+                      return (
+                        <label
+                          key={key}
+                          className={
+                            typeof val === "string" ? "wide-field" : ""
+                          }
+                        >
+                          {labels[key] || key}
+                          {spec.type === "boolean" ? (
+                            <select
+                              aria-label={labels[key] || key}
+                              value={String(val)}
+                              onChange={(e) => {
+                                setDirty(true);
+                                setNotice("");
+                                setDraft({
+                                  ...draft,
+                                  config: {
+                                    ...draft.config,
+                                    [group]: {
+                                      ...draft.config[group],
+                                      [key]: e.target.value === "true",
+                                    },
                                   },
-                                },
-                              });
-                            }}
-                          >
-                            {spec.enum.map((v) => (
-                              <option key={v} value={v}>
-                                {v === "local"
-                                  ? "本地小模型（默认）"
-                                  : v === "cloud"
-                                    ? "在线大模型"
-                                    : v === "resample" ? "重采样到指定频率（默认）" : v === "native" ? "保留原始采样率，不重采样" : v === "ring" ? "循环覆盖最旧归档" : v === "pause" ? "暂停归档，等待换盘" : v}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            type={
-                              spec.type === "number" || spec.type === "integer"
-                                ? "number"
-                                : "text"
-                            }
-                            value={typeof val === "boolean" ? String(val) : val}
-                            disabled={group === "picking" && key === "sample_rate_hz" && draft.config.picking.sampling_mode === "native"}
-                            min={spec.minimum}
-                            max={spec.maximum}
-                            minLength={spec.minLength}
-                            maxLength={spec.maxLength}
-                            step={spec.type === "integer" ? "1" : "any"}
-                            required={!key.startsWith("cloud_") && key !== "external_mount"}
-                            onChange={(e) => {
-                              setDirty(true);
-                              setNotice("");
-                              setDraft({
-                                ...draft,
-                                config: {
-                                  ...draft.config,
-                                  [group]: {
-                                    ...draft.config[group],
-                                    [key]:
-                                      spec.type === "number" ||
-                                      spec.type === "integer"
-                                        ? e.target.value === ""
-                                          ? ""
-                                          : Number(e.target.value)
-                                        : e.target.value,
+                                });
+                              }}
+                            >
+                              <option value="false">关闭</option>
+                              <option value="true">开启</option>
+                            </select>
+                          ) : spec.enum ? (
+                            <select
+                              aria-label={labels[key] || key}
+                              value={
+                                typeof val === "boolean" ? String(val) : val
+                              }
+                              onChange={(e) => {
+                                setDirty(true);
+                                setNotice("");
+                                setDraft({
+                                  ...draft,
+                                  config: {
+                                    ...draft.config,
+                                    [group]: {
+                                      ...draft.config[group],
+                                      [key]: e.target.value,
+                                    },
                                   },
-                                },
-                              });
-                            }}
-                          />
-                        )}
-                        {key === "window_samples" && <small>支持 1024 的整数倍，包括 6144；10240 为推荐值。改变窗口或采样模式会重新预热缓存。</small>}
-                        {key === "step_samples" && <small>100 Hz 下，1024 点 = 10.24 秒；其他采样率按实际频率换算。重叠点数 = 窗长 − 步长。</small>}
-                        {key === "sampling_mode" && <small>模型按 100 Hz 训练。其他频率直接拾取需要核验区域精度；到时按每台实际采样率计算，原始模式不会插值或重采样。</small>}
-                        {key === "batch_size" && <small>不同台站的同长度窗口一起计算，台站缓存和震相互不混合。批量越大，占用的内存越多。</small>}
-                        {key === "external_mount" && <small>填写部署机器上的挂载点，例如 /Volumes/SeismicData。只写入其中的 SeismicX-waveforms 专用目录；硬盘未接入时不会改写到系统盘。</small>}
-                        {key === "external_full_mode" && <small>两种模式都会告警。硬盘离线期间保留在本地循环缓冲内的数据可在重连后补写；已过期的数据无法自动找回。</small>}
-                        {key === "local_max_gb" && <small>期限和容量至少启用一项。仅统计连续波形缓冲，不包含事件对象、数据库及备份；这些数据不会自动删除。</small>}
-                        {key === "broadcast_llm_provider" && (
-                          <small>
-                            统一用于演播解读、科普和区域摘要。在线模式使用下方接口与模型，密钥由部署环境管理。访客不能更改模型来源。
-                          </small>
-                        )}
-                        {spec.minimum != null && (
-                          <small>
-                            {spec.minimum} – {spec.maximum}
-                          </small>
-                        )}
-                      </label>
-                    );
-                  })}
+                                });
+                              }}
+                            >
+                              {spec.enum.map((v) => (
+                                <option key={v} value={v}>
+                                  {group === "location"
+                                    ? locationOptions[v] || v
+                                    : v === "local"
+                                      ? "本地小模型（默认）"
+                                      : v === "cloud"
+                                        ? "在线大模型"
+                                        : v === "resample"
+                                          ? "重采样到指定频率（默认）"
+                                          : v === "native"
+                                            ? "保留原始采样率，不重采样"
+                                            : v === "ring"
+                                              ? "循环覆盖最旧归档"
+                                              : v === "pause"
+                                                ? "暂停归档，等待换盘"
+                                                : v}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              aria-label={labels[key] || key}
+                              type={
+                                spec.type === "number" ||
+                                spec.type === "integer"
+                                  ? "number"
+                                  : "text"
+                              }
+                              value={
+                                typeof val === "boolean" ? String(val) : val
+                              }
+                              disabled={
+                                group === "picking" &&
+                                key === "sample_rate_hz" &&
+                                draft.config.picking.sampling_mode === "native"
+                              }
+                              min={spec.minimum}
+                              max={spec.maximum}
+                              minLength={spec.minLength}
+                              maxLength={spec.maxLength}
+                              step={spec.type === "integer" ? "1" : "any"}
+                              required={
+                                !key.startsWith("cloud_") &&
+                                key !== "external_mount"
+                              }
+                              onChange={(e) => {
+                                setDirty(true);
+                                setNotice("");
+                                setDraft({
+                                  ...draft,
+                                  config: {
+                                    ...draft.config,
+                                    [group]: {
+                                      ...draft.config[group],
+                                      [key]:
+                                        spec.type === "number" ||
+                                        spec.type === "integer"
+                                          ? e.target.value === ""
+                                            ? ""
+                                            : Number(e.target.value)
+                                          : e.target.value,
+                                    },
+                                  },
+                                });
+                              }}
+                            />
+                          )}
+                          {key === "window_samples" && (
+                            <small>
+                              支持 1024 的整数倍，包括 6144；10240
+                              为推荐值。改变窗口或采样模式会重新预热缓存。
+                            </small>
+                          )}
+                          {key === "step_samples" && (
+                            <small>
+                              100 Hz 下，1024 点 = 10.24
+                              秒；其他采样率按实际频率换算。重叠点数 = 窗长 −
+                              步长。
+                            </small>
+                          )}
+                          {key === "sampling_mode" && (
+                            <small>
+                              模型按 100 Hz
+                              训练。其他频率直接拾取需要核验区域精度；到时按每台实际采样率计算，原始模式不会插值或重采样。
+                            </small>
+                          )}
+                          {key === "batch_size" && (
+                            <small>
+                              不同台站的同长度窗口一起计算，台站缓存和震相互不混合。批量越大，占用的内存越多。
+                            </small>
+                          )}
+                          {key === "external_mount" && (
+                            <small>
+                              填写部署机器上的挂载点，例如
+                              /Volumes/SeismicData。只写入其中的
+                              SeismicX-waveforms
+                              专用目录；硬盘未接入时不会改写到系统盘。
+                            </small>
+                          )}
+                          {key === "external_full_mode" && (
+                            <small>
+                              两种模式都会告警。硬盘离线期间保留在本地循环缓冲内的数据可在重连后补写；已过期的数据无法自动找回。
+                            </small>
+                          )}
+                          {key === "local_max_gb" && (
+                            <small>
+                              期限和容量至少启用一项。仅统计连续波形缓冲，不包含事件对象、数据库及备份；这些数据不会自动删除。
+                            </small>
+                          )}
+                          {key === "broadcast_llm_provider" && (
+                            <small>
+                              统一用于演播解读、科普和区域摘要。在线模式使用下方接口与模型，密钥由部署环境管理。访客不能更改模型来源。
+                            </small>
+                          )}
+                          {spec.minimum != null && (
+                            <small>
+                              {spec.minimum} – {spec.maximum}
+                            </small>
+                          )}
+                        </label>
+                      );
+                    })}
                 </div>
                 {group === "system" && (
                   <p className="admin-description">

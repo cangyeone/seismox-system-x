@@ -1,0 +1,2 @@
+# Optional Bayes Location projection support; PyTorch is supplied by the app.
+pyproj==3.7.2

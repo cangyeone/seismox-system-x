@@ -93,6 +93,30 @@ class Association(StrictModel):
 
 
 class Location(StrictModel):
+    method: Literal["grid", "bayes"] = "grid"
+    coordinate_mode: Literal["geographic", "projected"] = "geographic"
+    geographic_model_id: str = Field("", max_length=80, pattern=r"^[A-Za-z0-9_-]*$")
+    projected_model_id: str = Field("", max_length=80, pattern=r"^[A-Za-z0-9_-]*$")
+    projection_kind: Literal["AEQD", "UTM"] = "AEQD"
+    projection_lon0: float = Field(0, ge=-180, le=180)
+    projection_lat0: float = Field(0, gt=-90, lt=90)
+    projection_zone: int = Field(31, ge=1, le=60)
+    projection_south: bool = False
+    projection_x_offset_km: float = 0
+    projection_y_offset_km: float = 0
+    phase_policy: Literal["ps_only", "first_arrival"] = "ps_only"
+    device: Literal["cpu", "mps", "cuda"] = "cpu"
+    residual_model: Literal["gaussian", "student_t", "student_t_z"] = "student_t_z"
+    samples: int = Field(800, ge=80, le=10000)
+    burn: int = Field(400, ge=0, le=9000)
+    thin: int = Field(2, ge=1, le=100)
+    chains: int = Field(2, ge=2, le=4)
+    pool_size: int = Field(16, ge=6, le=64)
+    refine_top: int = Field(4, ge=1, le=16)
+    init_steps: int = Field(100, ge=0, le=500)
+    proposal_km: float = Field(2, gt=0, le=50)
+    student_nu: float = Field(4, gt=2, le=100)
+    seed: int = Field(93017, ge=0, le=1000000000)
     vp: float = Field(6.2, ge=3, le=9)
     vs: float = Field(3.5, ge=1.5, le=5)
     velocity_name: str = Field(
@@ -109,6 +133,10 @@ class Location(StrictModel):
 
     @model_validator(mode="after")
     def coherent(self):
+        if self.samples <= self.burn or (self.samples - self.burn) // self.thin < 20:
+            raise ValueError("采样须超过预热，每链至少保留 20 个样本")
+        if self.refine_top > self.pool_size:
+            raise ValueError("精修候选数不能大于初始化候选总数")
         if self.vs >= self.vp:
             raise ValueError("Vs 必须小于 Vp")
         if self.min_depth >= self.max_depth:
@@ -228,6 +256,10 @@ def refresh():
 
 
 def save(data: UpdateConfig, username):
+    if data.config.location.method == "bayes":
+        from .location.registry import resolve
+
+        resolve(data.config.location.model_dump())
     with connect() as db:
         transaction_lock(db, "runtime_settings")
         found = db.execute(
@@ -266,6 +298,7 @@ def save(data: UpdateConfig, username):
 def task_config(data):
     result = dict(data)
     snap = result.get("_configuration") or snapshot()
+    snap = {**snap, "config": RuntimeConfig.model_validate(snap["config"]).model_dump()}
     result["_configuration"] = snap
     loc, phase = snap["config"]["location"], snap["config"]["phase"]
     for key in ("vp", "vs", "velocity_name"):
@@ -275,6 +308,13 @@ def task_config(data):
     Location.model_validate(
         {**loc, **{k: result[k] for k in ("vp", "vs", "velocity_name")}}
     )
+    if loc["method"] == "bayes":
+        from .location.registry import resolve
+        from .location.contract import validate_selection
+
+        if "_location_model" not in result:
+            result["_location_model"] = resolve(loc)
+        validate_selection(loc, result["_location_model"])
     return result
 
 

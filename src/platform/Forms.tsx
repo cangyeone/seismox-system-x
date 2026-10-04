@@ -265,7 +265,7 @@ export function DetectionForm({
         }}
       >
         <p className="note">
-          PNSN v3 → Python REAL → 网格定位。请选择跨度 ≤2000 km 的区域台网，至少
+          PNSN v3 → Python REAL → 后台配置的定位算法。请选择跨度 ≤2000 km 的区域台网，至少
           3
           台；输出为待复核候选事件。以下算法参数留空时使用后台配置；单次置信度下限只会进一步提高筛选门槛。
         </p>

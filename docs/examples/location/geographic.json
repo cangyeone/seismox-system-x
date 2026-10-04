@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "coordinate_mode": "geographic",
+  "source_bounds": [[-0.3, 0.3], [-0.3, 0.3], [0, 30]],
+  "receiver_bounds": [[-0.3, 0.3], [-0.3, 0.3], [-2, 2]],
+  "projection": null,
+  "depth_datum": "mean_sea_level",
+  "phase_definition": "first_arrival"
+}

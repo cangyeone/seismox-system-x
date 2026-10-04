@@ -1,3 +1,4 @@
+import LocationResult from "./LocationResult";
 import { useAdmin } from "./auth";
 import { useEffect, useState } from "react";
 import {
@@ -224,6 +225,7 @@ export default function EventDetail({
               震相数量 <b>{event.n_picks}</b>
             </span>
           </div>
+          {admin && <LocationResult provenance={event.provenance} />}
           {!admin && (
             <dl className="public-location">
               <dt>发震时间 UTC</dt>

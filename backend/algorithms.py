@@ -1,6 +1,6 @@
 """Subprocess boundary to the actual pinned seismicx-catalog skill algorithms."""
 
-from .runtime_settings import task_config, accepts_pick, association_args, location_args
+from .runtime_settings import task_config, accepts_pick, association_args
 
 import csv
 import hashlib
@@ -290,25 +290,19 @@ def detect(job_id, data, progress):
             "failed_stations": failures,
             "run": job_id,
         }
-    progress("网格定位与质量检查")
-    run_skill(
-        [
-            "locate",
-            "--method",
-            "grid",
-            "-p",
-            work / "associated-picks.csv",
-            "-s",
-            work / "stations.csv",
-            "-v",
-            velocity,
-            "-o",
-            work / "located.csv",
-            *location_args(data),
-        ],
-        work,
+    from .location.service import locate, method, model_name
+
+    progress(
+        "震源定位与质量检查 · " + data["_configuration"]["config"]["location"]["method"]
     )
-    located = read_csv(work / "located.csv")
+    located = locate(
+        picks=work / "associated-picks.csv",
+        stations=work / "stations.csv",
+        velocity=velocity,
+        work=work,
+        data=data,
+        run_skill=run_skill,
+    )
     associated_picks = read_csv(work / "associated-picks.csv")
     lookup = {e["event_id"]: e for e in associated}
     from .storage_refs import put_file
@@ -377,7 +371,7 @@ def detect(job_id, data, progress):
                 if len(matching_stations) >= 3:
                     eid = neighbor["id"]
                     break
-            qc = []
+            qc = list((event.get("location_detail") or {}).get("qc", []))
             if (number(event.get("rms")) or 0) > 1:
                 qc.append("RMS > 1 s")
             if number(event.get("depth_km")) in (
@@ -392,7 +386,8 @@ def detect(job_id, data, progress):
                 "run": job_id,
                 "skill_revision": SKILL_REVISION,
                 "model_sha256": MODEL_SHA256,
-                "velocity": data["velocity_name"],
+                "velocity": model_name(data),
+                "location": event.get("location_detail"),
                 "qc": qc,
                 "configuration": data["_configuration"],
                 "magnitude": "未计算：需区域响应与标定",
@@ -411,8 +406,8 @@ def detect(job_id, data, progress):
                     number(event.get("rms")),
                     len(group),
                     gap,
-                    "PNSN v3 → Python REAL → grid",
-                    data["velocity_name"],
+                    method(data, automatic=True),
+                    model_name(data),
                     "自动检测 · 区域候选事件",
                     json.dumps(provenance, ensure_ascii=False),
                     now(),
@@ -473,7 +468,7 @@ def relocate(job_id, data, progress):
     station_lookup = {s["id"]: s for s in stations}
     from obspy.geodetics import gps2dist_azimuth
 
-    if any(
+    if data["_configuration"]["config"]["location"]["method"] == "grid" and any(
         gps2dist_azimuth(a["latitude"], a["longitude"], b["latitude"], b["longitude"])[
             0
         ]
@@ -499,24 +494,16 @@ def relocate(job_id, data, progress):
         json.dumps({"request": data, "skill_revision": SKILL_REVISION}, indent=2)
     )
     progress("使用人工震相重新定位")
-    run_skill(
-        [
-            "locate",
-            "--method",
-            "grid",
-            "-p",
-            work / "picks.csv",
-            "-s",
-            work / "stations.csv",
-            "-v",
-            velocity,
-            "-o",
-            work / "located.csv",
-            *location_args(data),
-        ],
-        work,
+    from .location.service import locate, method, model_name
+
+    result = locate(
+        picks=work / "picks.csv",
+        stations=work / "stations.csv",
+        velocity=velocity,
+        work=work,
+        data=data,
+        run_skill=run_skill,
     )
-    result = read_csv(work / "located.csv")
     if not result:
         raise ValueError("定位未产生有效结果")
     result = result[0]
@@ -536,8 +523,8 @@ def relocate(job_id, data, progress):
             "origin_time": result["origin_time"],
             "status": "candidate",
             "version": current["version"] + 1,
-            "method": "SeismicX grid / current picks",
-            "velocity_model": data["velocity_name"],
+            "method": method(data),
+            "velocity_model": model_name(data),
             "updated_at": now(),
         }
         azimuths = sorted(
@@ -553,8 +540,10 @@ def relocate(job_id, data, progress):
         provenance.update(
             relocation_run=job_id,
             configuration=data["_configuration"],
-            velocity=data["velocity_name"],
-            qc=[
+            velocity=model_name(data),
+            location=result.get("location_detail"),
+            qc=list((result.get("location_detail") or {}).get("qc", []))
+            + [
                 label
                 for condition, label in [
                     (updated["rms"] > 1, "RMS > 1 s"),
@@ -581,7 +570,7 @@ def relocate(job_id, data, progress):
                 updated["depth_km"],
                 updated["rms"],
                 updated["method"],
-                data["velocity_name"],
+                model_name(data),
                 updated["updated_at"],
                 updated["azimuth_gap"],
                 updated["provenance"],
@@ -597,7 +586,7 @@ def relocate(job_id, data, progress):
             event["id"],
             current,
             updated,
-            "根据当前震相重新定位；" + data["velocity_name"],
+            "根据当前震相重新定位；" + model_name(data),
         )
     return {"event": event["id"], "location": updated, "run": job_id}
 

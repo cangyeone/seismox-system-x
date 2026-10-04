@@ -1,5 +1,5 @@
 {
-  "version": "3.5.0",
+  "version": "3.6.0",
   "api_contract": 1,
   "database_generation": 2,
   "python": "3.12",

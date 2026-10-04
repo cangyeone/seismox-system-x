@@ -200,11 +200,13 @@ def configuration():
         configuration=runtime["config"],
     )
     from ..algorithm_contract import engine_status
+    from ..location.registry import listing
 
     return {
         "runtime": runtime,
         "runtime_schema": RuntimeConfig.model_json_schema(),
         "algorithms": engine_status(),
+        "location_models": listing(),
         "llm": {
             "model": settings.llm_model,
             "base_url": settings.llm_base_url,

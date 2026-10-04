@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
     data_dir: Path = ROOT / "runtime"
     skill_dir: Path = ROOT / "external/seismicx-catalog"
+    bayes_location_dir: Path = ROOT / "external/bayes_location"
     database_url: str = ""  # Secret DSN; never returned by APIs.
     database_pool_size: int = Field(default=4, ge=1, le=16)
     capture_spool: bool = False

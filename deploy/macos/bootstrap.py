@@ -65,6 +65,11 @@ def main():
         action="store_true",
         help="Require an already downloaded complete model",
     )
+    parser.add_argument(
+        "--with-bayes-location",
+        action="store_true",
+        help="Install optional Bayesian locator and projection dependency",
+    )
     args = parser.parse_args()
     root = args.root.expanduser().resolve()
     if (
@@ -112,6 +117,9 @@ def main():
         )
     python = root / "venv/bin/python"
     run(python, "scripts/install_algorithms.py")
+    if args.with_bayes_location:
+        run(python, "-m", "pip", "install", "-r", "requirements-location.txt")
+        run(python, "scripts/install_location.py")
     run("npm", "ci")
     run("npm", "run", "build")
     write_environment(APP / ".env", root)

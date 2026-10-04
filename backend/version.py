@@ -1,3 +1,3 @@
 """Application version; release.json carries compatibility generations separately."""
 
-VERSION = "3.5.0"
+VERSION = "3.6.0"
