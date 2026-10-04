@@ -91,11 +91,19 @@ class Deployment:
         label = f"{self.domain}/org.seismicx.{name}"
         # bootout may fail if absent; verify it really is absent before changing code.
         subprocess.run(["launchctl", "bootout", label], capture_output=True, timeout=40)
-        result = subprocess.run(
-            ["launchctl", "print", label], capture_output=True, timeout=5
-        )
-        if result.returncode == 0:
-            raise RuntimeError("Service did not stop: " + name)
+        # launchd can acknowledge bootout while the job is still exiting. Wait
+        # for removal; an immediate print is not a reliable completion barrier.
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            result = subprocess.run(
+                ["launchctl", "print", label], capture_output=True, timeout=5
+            )
+            if result.returncode in (3, 113):
+                return
+            if result.returncode:
+                raise RuntimeError("Cannot verify service stop: " + name)
+            time.sleep(0.25)
+        raise RuntimeError("Service did not stop before deadline: " + name)
 
     def readiness(self, config, timeout=90):
         import httpx

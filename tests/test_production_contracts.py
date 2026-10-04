@@ -179,6 +179,24 @@ def test_release_contract_rejects_incompatible_changes():
             compatible(current, {**current, key: "changed"})
 
 
+def test_release_waits_for_asynchronous_launchd_removal(tmp_path, monkeypatch):
+    import deploy.macos.release as release
+
+    statuses = iter([0, 0, 0, 113])  # bootout acknowledgement, still exiting, absent
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, next(statuses))
+
+    monkeypatch.setattr(release.subprocess, "run", run)
+    monkeypatch.setattr(release.time, "sleep", lambda _: None)
+    Deployment(tmp_path).stop("analysis")
+    assert len(calls) == 4
+    assert calls[0][1] == "bootout"
+    assert all(call[1] == "print" for call in calls[1:])
+
+
 def test_rollback_restores_source_and_services_without_erasing_new_data(
     tmp_path, monkeypatch
 ):
