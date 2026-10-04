@@ -110,8 +110,27 @@ def upgrade(root, revision, expect, apply=False):
                 )
 
             try:
+                ingress = {
+                    "guardian",
+                    "watchdog",
+                    "display",
+                    "review",
+                    "edge",
+                    "bus-association",
+                }
                 for name in services:
-                    d.stop(name)
+                    if name in ingress:
+                        d.stop(name)
+                from backend.db import one
+
+                deadline = time.monotonic() + 120
+                while one("SELECT id FROM jobs WHERE status='running' LIMIT 1"):
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("Scientific drain timeout")
+                    time.sleep(1)
+                for name in services:
+                    if name not in ingress:
+                        d.stop(name)
                 d.run("git", "merge", "--ff-only", target)
                 shutil.rmtree(root / "app/dist")
                 shutil.copytree(stage / "dist", root / "app/dist")

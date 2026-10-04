@@ -57,16 +57,22 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             raise ValueError("Invalid source snapshot")
         stage = root / "staging"
         stage.mkdir(mode=0o700, exist_ok=True)
-        # Private staging remains only during transfer and encryption. The persisted copy is encrypted.
-        for source, target in [
-            (f"{remote}/infra/snapshots/{existing}/", stage / "snapshot"),
-            (f"{remote}/infra/wal/", stage / "wal"),
-        ]:
+        checkpoint = root / "full-status.json"
+        prior = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
+        full = prior.get("snapshot") != existing
+        transfers = [(f"{remote}/infra/wal/", stage / "wal")]
+        if full:
+            transfers.insert(
+                0, (f"{remote}/infra/snapshots/{existing}/", stage / "snapshot")
+            )
+        # Keep only the private WAL transfer cache between runs; waveform/config staging
+        # is removed after encryption. A daily base snapshot is never re-pulled every 15m.
+        for source, target in transfers:
             target.mkdir(exist_ok=True)
             run(
                 [
                     "/usr/bin/rsync",
-                    "-a",
+                    "-az",
                     "--delete",
                     "--timeout=120",
                     "-e",
@@ -75,23 +81,39 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
                     target,
                 ]
             )
-        manifest_path = stage / "snapshot/manifest.json"
-        manifest = json.loads(manifest_path.read_text())
-        for record in manifest["files"]:
-            path = stage / "snapshot/runtime" / record["path"]
-            if path.stat().st_size < record["size"]:
-                raise RuntimeError("Backup waveform was truncated")
-            with path.open("r+b") as f:
-                f.truncate(record["size"])
-            h = hashlib.sha256()
-            with path.open("rb") as f:
-                for block in iter(lambda: f.read(1024 * 1024), b""):
-                    h.update(block)
-            record["sha256"] = h.hexdigest()
-        manifest_path.write_text(json.dumps(manifest))
-        if not (stage / "wal" / manifest["wal_required"]).is_file():
-            raise RuntimeError("Backup recovery WAL is missing")
-        run([restic, "backup", "--tag", "seismicx", "--tag", existing, stage], env=env)
+        if full:
+            manifest_path = stage / "snapshot/manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            for record in manifest["files"]:
+                path = (stage / "snapshot/runtime" / record["path"]).resolve()
+                if not path.is_relative_to((stage / "snapshot/runtime").resolve()):
+                    raise ValueError("Invalid evidence path")
+                if path.stat().st_size < record["size"]:
+                    raise RuntimeError("Backup waveform was truncated")
+                with path.open("r+b") as f:
+                    f.truncate(record["size"])
+                h = hashlib.sha256()
+                with path.open("rb") as f:
+                    for block in iter(lambda: f.read(1024 * 1024), b""):
+                        h.update(block)
+                record["sha256"] = h.hexdigest()
+            manifest_path.write_text(json.dumps(manifest))
+            if not (stage / "wal" / manifest["wal_required"]).is_file():
+                raise RuntimeError("Backup recovery WAL is missing")
+        run(
+            [
+                restic,
+                "backup",
+                "--tag",
+                "seismicx",
+                "--tag",
+                "full" if full else "wal",
+                "--tag",
+                existing,
+                stage if full else stage / "wal",
+            ],
+            env=env,
+        )
         run([restic, "check"], env=env)
         run(
             [
@@ -99,6 +121,11 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
                 f"{remote_path}/venv/bin/python {remote_path}/app/deploy/infra/backup.py --root {remote_path} receipt --snapshot {shlex.quote(existing)}",
             ]
         )
+        if full:
+            checkpoint.write_text(
+                json.dumps({"snapshot": existing, "verified_at": time.time()})
+            )
+            checkpoint.chmod(0o600)
         # Keep daily/weekly/monthly restore points. Prune only after a confirmed new snapshot.
         run(
             [
@@ -132,7 +159,7 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
                     "restore",
                     "latest",
                     "--tag",
-                    "seismicx",
+                    "full",
                     "--target",
                     restored,
                 ],
@@ -163,12 +190,14 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             )
             shutil.rmtree(restored)
             shutil.rmtree(work)
-        shutil.rmtree(stage)
+        if (stage / "snapshot").exists():
+            shutil.rmtree(stage / "snapshot")
         value = {
             "ok": True,
             "last_success": time.time(),
             "snapshot": existing,
             "repository": str(root / "repository"),
+            "full_backup": full,
         }
         (root / "status.json").write_text(json.dumps(value))
         (root / "status.json").chmod(0o600)

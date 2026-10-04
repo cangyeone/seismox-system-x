@@ -54,7 +54,12 @@ def snapshot():
             if expired(lease, lease.get("pid") if lease else None)
             else "ok",
             "age_seconds": round(age, 1) if age is not None else None,
-            "has_error": bool(value.get("error") or value.get("errors")),
+            "has_error": bool(
+                value.get("error")
+                or value.get("errors")
+                or (lease or {}).get("error")
+                or (name.startswith("bus-") and (lease or {}).get("connected") is False)
+            ),
         }
     shards = (state("collector") or {}).get("shard_status", [])
     for shard in shards:
