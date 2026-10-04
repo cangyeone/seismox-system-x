@@ -6,7 +6,10 @@ import sqlite3
 import time
 from .db import connect, now, init_db
 from .config import settings
-from .jobs import enqueue  # Compatibility for integrations using the old import.
+from .jobs import (
+    enqueue as enqueue,
+)  # Compatibility for integrations using the old import.
+from .liveness import beat
 
 
 def process_one():
@@ -22,6 +25,7 @@ def process_one():
             "UPDATE jobs SET status='running',updated_at=? WHERE id=?",
             (now(), job["id"]),
         )
+    beat("worker", ttl=3600, phase="processing", job=job["id"])
 
     def progress(message):
         with connect() as db:
@@ -82,6 +86,7 @@ def main():
     threading.Thread(target=heartbeat, daemon=True).start()
     while True:
         try:
+            beat("worker", ttl=30, phase="idle")
             if not process_one():
                 time.sleep(1)
         except sqlite3.Error:

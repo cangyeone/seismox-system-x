@@ -23,7 +23,7 @@ npm run build
 
 打开 <http://127.0.0.1:8000>；登录后台后的 API 文档为 <http://127.0.0.1:8000/api/admin/docs>。`Ctrl-C` 终止启动器管理的进程。默认同步 USGS M2.5+ 过去一天目录和 EarthScope IU/II 台站。台站清单不等于在线台站；在台站页启用订阅后，采集器收到采样才显示在线。
 
-开发时运行 `npm run dev` 与 `.venv/bin/python scripts/start.py`；后者管理独立的 API、worker、collector、feeds、enrichment 进程。Vite 只负责界面，API/模型/数据处理均在 Python 中运行。原 `server.ts`、旧采集器和旧 `src/components` 保留作历史参考，不再是启动入口。
+开发时运行 `npm run dev` 与 `.venv/bin/python scripts/start.py`；后者管理独立的显示、目录、复核、波形、分析、解读、存储、科学任务和采集进程，按工作进度独立恢复。Vite 只负责界面，API/模型/数据处理均在 Python 中运行。原 `server.ts`、旧采集器和旧 `src/components` 保留作历史参考，不再是启动入口。
 
 ## 功能与工作流
 
@@ -38,6 +38,8 @@ npm run build
 - **审计**：人工事件/震相修改保留原值与理由，用版本号防止覆盖其他操作者的修改。
 
 ## 实时采集
+
+完整部署优先使用 `scripts/start.py --collector seedlink`。下面的独立 SeedLink 命令需另开终端运行 `.venv/bin/python -m backend.storage`；存储检查没有运行时采集会安全暂停。已有守护服务在运行时不要重复启动采集器。
 
 ```bash
 # 自动处理已订阅台站；4 个有界下载线程
@@ -86,7 +88,7 @@ PNSN v3：100 Hz，E/N/Z，Pg/Sg/Pn/Sn，SHA-256：
 
 ## 稳定性与部署边界
 
-API、采集、连续拾取、科学 worker、参考目录同步 feeds、资料分析 enrichment 为独立进程。网页重启不清空持久队列，模型故障不阻断采集与目录；SQLite WAL 保存元数据、任务和资料缓存，原始波形存文件，前端用保峰值 min/max 包络。下载并发、时间窗、任务队列、内存包大小和缓存容量都有上限。重启时未完成的任务标记失败，保留现场供重试。
+显示网关、目录查询、人工复核、波形准备、目录分析、事件解读、存储维护、采集、连续拾取、科学 worker 和参考目录同步均为独立进程。Mac 使用 launchd + 工作进度 watchdog；SeedLink 各分片故障只重启对应分片。网页重启不清空持久队列，模型故障不阻断采集与目录；SQLite WAL 保存元数据、任务和资料缓存，原始波形存文件，前端用保峰值 min/max 包络。下载并发、时间窗、任务队列、内存包大小和缓存容量都有上限。重启时未完成的任务标记失败，保留现场供重试。
 
 单机先用 SQLite，避免在没有吞吐基准时引入 Kafka。海量部署需改为按台网/区域分片的采集服务、Kafka/Redis Streams、PostgreSQL、对象存储与多 worker；本版本**未经过万台级吞吐或长时间容灾验收**。见 [架构和运维](docs/architecture.md)。
 
@@ -95,7 +97,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-默认仅监听宿主机回环地址。公开首页、台站、目录、波形及演播无需口令；后台 `/admin` 使用独立用户名和密码，部署时执行 `.venv/bin/python scripts/admin_account.py` 初始化（Docker 可用 `docker compose exec api python scripts/admin_account.py`）。配置、任务明细及所有目录修改均由服务端校验管理员会话。原 `SEISMICX_API_TOKEN` 不再授予任何权限。公网部署须使用 HTTPS。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
+默认仅监听宿主机回环地址。公开首页、台站、目录、波形及演播无需口令；后台 `/admin` 使用独立用户名和密码，部署时执行 `.venv/bin/python scripts/admin_account.py` 初始化（Docker 可用 `docker compose exec app python scripts/admin_account.py`）。配置、任务明细及所有目录修改均由服务端校验管理员会话。原 `SEISMICX_API_TOKEN` 不再授予任何权限。公网部署须使用 HTTPS。`runtime/` 需要备份；不要直接将正在写入的 SQLite 文件拷贝为备份，应使用 SQLite backup API。
 
 ## 后台与移动端
 

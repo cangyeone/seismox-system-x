@@ -12,10 +12,13 @@ from ..db import connect, now
 
 
 class ArchiveBatch:
-    def __init__(self, server, max_packets=256, max_bytes=8 * 1024 * 1024):
+    def __init__(
+        self, server, max_packets=256, max_bytes=8 * 1024 * 1024, write_cursors=True
+    ):
         self.server = server
         self.max_packets = max_packets
         self.max_bytes = max_bytes
+        self.write_cursors = write_cursors
         self.traces = defaultdict(list)
         self.raw = defaultdict(bytearray)
         self.station_ids = defaultdict(set)
@@ -134,7 +137,16 @@ class ArchiveBatch:
             start = str(min(t.stats.starttime for t in stream))
             end = str(max(t.stats.endtime for t in stream))
             for sid in self.station_ids[path]:
-                indexes.append((str(path), sid, start, end, "SeedLink4", now()))
+                indexes.append(
+                    (
+                        str(path),
+                        sid,
+                        start,
+                        end,
+                        "SeedLink4" if self.write_cursors else "SeedLink3",
+                        now(),
+                    )
+                )
         for path, payload in self.raw.items():
             append(path, payload)
             touched.add(path)
@@ -162,6 +174,7 @@ class ArchiveBatch:
                         json.dumps({"sequence": seq}),
                     )
                     for sid, seq in self.cursors.items()
+                    if self.write_cursors
                 ],
             )
         self.traces.clear()

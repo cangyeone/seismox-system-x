@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi.testclient import TestClient
 from backend.config import settings
-from backend.db import init_db, rows, state, now
+from backend.db import init_db, rows, state
 from backend.task_queue import DurableQueue, recover
 from backend.presentation_store import cached
 
@@ -157,10 +157,23 @@ def test_health_reports_stale_services_but_api_ready(database, monkeypatch):
     monkeypatch.setattr(settings, "edge_enabled", False)
     assert snapshot()["status"] == "degraded"
     assert ready()["status"] == "ready"
-    for name in ("worker", "collector", "feeds", "enrichment"):
-        state(name, {"heartbeat": now()})
+    from backend.liveness import beat
+
+    for name in (
+        "display",
+        "api",
+        "review",
+        "waveforms",
+        "analysis",
+        "briefs",
+        "worker",
+        "collector",
+        "feeds",
+        "storage",
+    ):
+        beat(name)
     assert snapshot()["status"] == "ok"
-    state("collector", {"heartbeat": "2020-01-01T00:00:00Z"})
+    beat("collector", ttl=-1)
     assert snapshot()["services"]["collector"]["status"] == "stale"
 
 

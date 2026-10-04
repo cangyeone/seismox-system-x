@@ -9,11 +9,24 @@ import socket
 import struct
 import time
 import zlib
+import os
+import random
 from .config import settings
 from .db import state, rows
 from .edge.archive import ArchiveBatch
+from .liveness import beat
+from .storage import problem as storage_problem
 
 MAX_PACKET_BYTES = 4 * 1024 * 1024
+
+
+def subscriptions(args):
+    shard, shards = getattr(args, "shard", 0), getattr(args, "shards", 1)
+    return [
+        s
+        for s in rows("SELECT * FROM stations WHERE enabled=1 ORDER BY id")
+        if zlib.crc32((s["network"] + "_" + s["station"]).encode()) % shards == shard
+    ]
 
 
 def read_exact(sock, count):
@@ -56,29 +69,32 @@ def packet(sock):
 
 def run(args):
     from obspy import read, Stream
-    from .collector import storage_guard
     from .db import now
 
     shard = getattr(args, "shard", 0)
-    shards = getattr(args, "shards", 1)
 
     def selected():
-        return [
-            s
-            for s in rows("SELECT * FROM stations WHERE enabled=1 ORDER BY id")
-            if zlib.crc32((s["network"] + "_" + s["station"]).encode()) % shards
-            == shard
-        ]
+        return subscriptions(args)
 
     def telemetry(**extra):
+        beat(
+            f"collector-shard-{shard}",
+            ttl=settings.collector_shard_timeout_seconds,
+            phase=extra.get("phase", "receiving"),
+        )
         return state(
-            "collector" if shards == 1 else f"collector:shard:{shard}",
-            {"heartbeat": now(), "shard": shard, **extra},
+            f"collector:shard:{shard}",
+            {"heartbeat": now(), "pid": os.getpid(), "shard": shard, **extra},
         )
 
     host, port = args.server.rsplit(":", 1)
-    backoff, received, last_check = 2, 0, 0.0
+    backoff, received, last_check = 1, 0, 0.0
     while True:
+        issue = storage_problem()
+        if issue:
+            telemetry(mode="seedlink4", phase="paused", error=issue, received=received)
+            time.sleep(2)
+            continue
         stations = selected()
         if not stations:
             telemetry(mode="seedlink4", subscribed=0, received=received)
@@ -91,8 +107,14 @@ def run(args):
             )
         batch = ArchiveBatch(args.server)
         try:
+            telemetry(
+                mode="seedlink4",
+                phase="connecting",
+                subscribed=len(stations),
+                received=received,
+            )
             with socket.create_connection((host, int(port)), timeout=15) as sock:
-                sock.settimeout(30)
+                sock.settimeout(15)
                 sock.sendall(b"HELLO\r\n")
                 server = line(sock)
                 line(sock)  # Consume the organization line before protocol negotiation.
@@ -125,24 +147,22 @@ def run(args):
                 sock.sendall(("\r\n".join(handshake) + "\r\n").encode("ascii"))
                 for request in handshake:
                     response = line(sock)
+                    if time.monotonic() - last_check > 5:
+                        telemetry(
+                            mode="seedlink4",
+                            phase="subscribing",
+                            subscribed=len(stations),
+                            received=received,
+                        )
+                        last_check = time.monotonic()
                     if response != "OK":
                         raise ValueError(f"SeedLink {request.split()[0]}: {response}")
                 sock.sendall(b"END\r\n")
-                last_storage_check = 0.0
                 while True:
                     if time.monotonic() - last_check > 5:
-                        if time.monotonic() - last_storage_check > 60:
-                            if shards == 1:
-                                try:
-                                    storage_guard()
-                                    state("collector-storage", {"error": None})
-                                except Exception as exc:
-                                    state("collector-storage", {"error": str(exc)})
-                                    raise
-                            last_storage_check = time.monotonic()
-                        storage = state("collector-storage") or {}
-                        if storage.get("error"):
-                            raise RuntimeError(storage["error"])
+                        issue = storage_problem()
+                        if issue:
+                            raise RuntimeError(issue)
                         last_check = time.monotonic()
                         current = selected()
                         if [(s["id"], s["channel"]) for s in current] != [
@@ -189,16 +209,24 @@ def run(args):
                     if batch.due():
                         batch.flush()
                     received += 1
-                    backoff = 2
+                    backoff = 1
+            batch.flush()
         except Exception as exc:
+            error = str(exc)
+            # Preserve complete packets also on low-rate idle timeouts. A partial
+            # network frame has not entered the batch and will be replayed.
+            try:
+                batch.flush()
+            except Exception as flush_error:
+                error = str(flush_error)
             # On reconnect only durable batches are acknowledged. Any uncommitted
             # records are replayed from the last committed sequence by the server.
             telemetry(
                 mode="seedlink4",
                 server=args.server,
-                error=str(exc),
+                error=error,
                 received=received,
                 reconnect_in=backoff,
             )
-            time.sleep(backoff)
-            backoff = min(60, backoff * 2)
+            time.sleep(backoff * random.uniform(0.9, 1.1))
+            backoff = min(max(1, settings.collector_reconnect_max_seconds), backoff * 2)

@@ -4,10 +4,13 @@ import argparse
 import queue
 import threading
 import time
+import os
+import shutil
 from datetime import datetime, timedelta, timezone
 from .config import settings
 from .db import init_db, rows, connect, state, now
-from .sources import fetch_waveform, register_waveform
+from .sources import fetch_waveform
+from .liveness import beat
 
 
 def storage_guard():
@@ -26,6 +29,8 @@ def storage_guard():
                 db.execute("DELETE FROM waveform_files WHERE path=?", (str(path),))
                 db.execute("DELETE FROM archive_offsets WHERE path=?", (str(path),))
             path.unlink(missing_ok=True)
+    if shutil.disk_usage(settings.data_dir).free < 2 * 1024**3:
+        raise RuntimeError("磁盘可用空间低于 2 GiB，暂停采集")
     used = sum(p.stat().st_size for p in settings.data_dir.rglob("*.mseed*"))
     if used >= settings.waveform_disk_limit_gb * 1024**3:
         raise RuntimeError("波形存储达到容量上限，采集暂停；请归档 run 数据或增加容量")
@@ -39,6 +44,7 @@ def poll(args):
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     while True:
+        beat("collector", ttl=max(90, args.interval + 30))
         end = datetime.now(timezone.utc) - timedelta(seconds=args.delay)
         start = end - timedelta(seconds=args.window)
         stations = rows("SELECT * FROM stations WHERE enabled=1")
@@ -60,6 +66,7 @@ def poll(args):
                     for s in stations
                 }
                 for future in as_completed(pending):
+                    beat("collector", ttl=90)
                     s = pending[future]
                     try:
                         future.result()
@@ -105,94 +112,146 @@ def poll(args):
             )
         except Exception as exc:
             telemetry(mode="fdsn", error=str(exc))
+        beat("collector", ttl=args.interval + 30)
         time.sleep(args.interval)
 
 
 def seedlink3(args):
     from obspy.clients.seedlink.easyseedlink import EasySeedLinkClient
     from obspy import Stream
+    from .seedlink4 import subscriptions
+    from .edge.archive import ArchiveBatch
+    from .storage import problem as storage_problem
 
+    shard = getattr(args, "shard", 0)
     packets = queue.Queue(maxsize=settings.queue_capacity)
     stats = {"received": 0, "dropped": 0, "errors": []}
+    fatal = threading.Event()
+    writer_state = {"started": None}
+
+    def telemetry3(**extra):
+        beat(
+            f"collector-shard-{shard}",
+            ttl=0 if fatal.is_set() else settings.collector_shard_timeout_seconds,
+        )
+        state(
+            f"collector:shard:{shard}",
+            {
+                "heartbeat": now(),
+                "pid": os.getpid(),
+                "mode": "seedlink3",
+                "shard": shard,
+                **stats,
+                **extra,
+            },
+        )
 
     def writer():
-        checked = 0.0
         while True:
-            station, trace = packets.get()
+            sid, trace, mapping = packets.get()
+            writer_state["started"] = time.monotonic()
             try:
-                if time.monotonic() - checked > 30:
-                    storage_guard()
-                    checked = time.monotonic()
-                from io import BytesIO
-
-                bucket = int(float(trace.stats.starttime) // 300)
-                path = settings.data_dir / "waveforms" / f"{trace.id}-{bucket}.mseed"
-                stream = Stream([trace])
-                buffer = BytesIO()
-                stream.write(buffer, format="MSEED")
-                with path.open("ab") as output:
-                    output.write(buffer.getvalue())
-                register_waveform(path, stream, station["id"], "SeedLink", True)
+                # Preserve append boundaries even though this v3 adapter has no
+                # portable durable sequence resume contract. Never overwrite v4 cursors.
+                batch = ArchiveBatch(args.server, write_cursors=False)
+                batch.add(sid, 0, Stream([trace]), mapping)
+                batch.flush()
                 stats["received"] += 1
             except Exception as exc:
-                stats["errors"] = [str(exc)]
+                stats["errors"] = [type(exc).__name__]
+                stats["dropped"] += 1 + packets.qsize()
+                fatal.set()
+                return
             finally:
+                writer_state["started"] = None
                 packets.task_done()
 
     threading.Thread(target=writer, daemon=True).start()
-    backoff = 2
+    backoff = 1
     while True:
-        stations = rows("SELECT * FROM stations WHERE enabled=1")
+        if fatal.is_set():
+            raise RuntimeError("SeedLink v3 writer failed; restart this shard")
+        issue = storage_problem()
+        if issue:
+            telemetry3(phase="paused", error=issue)
+            time.sleep(2)
+            continue
+        stations = subscriptions(args)
         if not stations:
-            telemetry(mode="seedlink", subscribed=0, **stats)
+            telemetry3(subscribed=0)
             time.sleep(5)
             continue
-        mapping = {(s["network"], s["station"]): s for s in stations}
+        mapping = {}
+        for station in stations:
+            mapping.setdefault(
+                station["network"] + "_" + station["station"], []
+            ).append(station)
 
         class Client(EasySeedLinkClient):
             def on_data(self, trace):
-                station = mapping.get((trace.stats.network, trace.stats.station))
-                if station:
+                activity["last"] = time.monotonic()
+                sid = trace.stats.network + "_" + trace.stats.station
+                if any(
+                    s["location"] == trace.stats.location
+                    or (not settings.edge_enabled and not s["location"])
+                    for s in mapping.get(sid, [])
+                ):
                     try:
-                        packets.put_nowait((station, trace.copy()))
+                        packets.put((sid, trace.copy(), mapping), timeout=1)
                     except queue.Full:
                         stats["dropped"] += 1
+                        stats["errors"] = ["legacy_queue_overflow"]
+                        fatal.set()
+                        self.close()
 
         client = None
         finished = threading.Event()
+        activity = {"last": time.monotonic()}
         try:
+            telemetry3(phase="connecting", subscribed=len(stations))
             client = Client(args.server, autoconnect=False)
             client.conn.timeout = 15
-            client.conn.netto = 30
+            client.conn.netto = 15
             client.connect()
-            for s in stations:
+            for station in stations:
                 client.select_stream(
-                    s["network"],
-                    s["station"],
-                    (s["location"] or "??") + s["channel"].replace("*", "?"),
+                    station["network"],
+                    station["station"],
+                    (station["location"] or "??")
+                    + station["channel"].replace("*", "?"),
                 )
+                telemetry3(phase="subscribing", subscribed=len(stations))
 
             def monitor():
-                while not finished.wait(5):
-                    telemetry(
-                        mode="seedlink",
-                        server=args.server,
-                        subscribed=len(stations),
-                        queue=packets.qsize(),
-                        **stats,
-                    )
-                    current = rows("SELECT * FROM stations WHERE enabled=1")
-                    if [(s["id"], s["channel"]) for s in current] != [
+                while not finished.wait(2):
+                    if (
+                        writer_state["started"]
+                        and time.monotonic() - writer_state["started"]
+                        > settings.collector_shard_timeout_seconds
+                    ):
+                        stats["errors"] = ["legacy_writer_stalled"]
+                        fatal.set()
+                    if (
+                        time.monotonic() - activity["last"]
+                        > settings.collector_shard_timeout_seconds
+                    ):
+                        stats["errors"] = ["legacy_input_stalled"]
+                        fatal.set()
+                    telemetry3(subscribed=len(stations), queue=packets.qsize())
+                    current = subscriptions(args)
+                    issue = storage_problem()
+                    changed = [(s["id"], s["channel"]) for s in current] != [
                         (s["id"], s["channel"]) for s in stations
-                    ]:
+                    ]
+                    if fatal.is_set() or issue or changed:
                         client.close()
                         return
 
             threading.Thread(target=monitor, daemon=True).start()
             client.run()
-            backoff = 2
+            backoff = 1
         except Exception as exc:
-            telemetry(mode="seedlink", error=str(exc), reconnect_in=backoff, **stats)
+            telemetry3(error=type(exc).__name__, reconnect_in=backoff)
         finally:
             finished.set()
             if client:
@@ -200,8 +259,10 @@ def seedlink3(args):
                     client.close()
                 except Exception:
                     pass
+        if fatal.is_set():
+            raise RuntimeError("SeedLink v3 writer failed; restart this shard")
         time.sleep(backoff)
-        backoff = min(60, backoff * 2)
+        backoff = min(settings.collector_reconnect_max_seconds, backoff * 2)
 
 
 def main():
@@ -237,54 +298,46 @@ def main():
 
 
 def run_collector(args):
-    from .seedlink4 import run as seedlink
+    if args.mode == "seedlink":
+        from .collector_shards import ShardSupervisor
+        from .liveness import beat
 
-    if args.mode == "seedlink" and args.shards > 1:
-        import multiprocessing
-        from argparse import Namespace
-
-        workers = []
+        supervisor = ShardSupervisor(args)
+        reported = 0.0
         try:
-            for shard in range(args.shards):
-                config = Namespace(**vars(args), shard=shard)
-                process = multiprocessing.Process(target=seedlink, args=(config,))
-                process.start()
-                workers.append(process)
-            checked = 0.0
-            while all(p.is_alive() for p in workers):
-                if time.monotonic() - checked > 60:
-                    try:
-                        storage_guard()
-                        state("collector-storage", {"error": None})
-                    except Exception as exc:
-                        state("collector-storage", {"error": str(exc)})
-                    checked = time.monotonic()
-                statuses = [
-                    state(f"collector:shard:{i}") or {} for i in range(args.shards)
-                ]
-                errors = [s.get("error") for s in statuses if s.get("error")]
-                telemetry(
-                    mode="seedlink4",
-                    server=args.server,
-                    shards=args.shards,
-                    subscribed=len(rows("SELECT id FROM stations WHERE enabled=1")),
-                    received=sum(s.get("received", 0) for s in statuses),
-                    dropped=sum(s.get("dropped", 0) for s in statuses),
-                    errors=errors,
-                    shard_status=statuses,
-                )
-                time.sleep(5)
-            raise RuntimeError("SeedLink 子进程退出，重启采集服务以恢复全部分片")
+            while True:
+                beat("collector", ttl=30)
+                children = supervisor.tick()
+                if time.monotonic() - reported >= 2:
+                    statuses = []
+                    for child in children:
+                        item = state(f"collector:shard:{child['shard']}") or {}
+                        statuses.append(
+                            {
+                                **(item if item.get("pid") == child["pid"] else {}),
+                                **child,
+                            }
+                        )
+                    telemetry(
+                        mode="seedlink",
+                        server=args.server,
+                        shards=args.shards,
+                        subscribed=len(rows("SELECT id FROM stations WHERE enabled=1")),
+                        received=sum(s.get("received", 0) for s in statuses),
+                        dropped=sum(s.get("dropped", 0) for s in statuses),
+                        errors=[
+                            str(s.get("error") or s.get("errors"))
+                            for s in statuses
+                            if s.get("error") or s.get("errors")
+                        ],
+                        shard_status=statuses,
+                    )
+                    reported = time.monotonic()
+                time.sleep(0.5)
         finally:
-            for process in workers:
-                process.terminate()
-            for process in workers:
-                process.join(timeout=5)
-                if process.is_alive():
-                    process.kill()
-                    process.join(timeout=5)
+            supervisor.close()
     else:
-        (seedlink if args.mode == "seedlink" else poll)(args)
+        poll(args)
 
 
 if __name__ == "__main__":

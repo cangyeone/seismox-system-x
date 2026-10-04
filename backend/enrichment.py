@@ -1,6 +1,7 @@
 """Independent consumer for broadcast briefs, waveform cards and catalog reports."""
 
 import asyncio
+from contextlib import ExitStack
 from .db import init_db
 from .service_runtime import service_lock, supervise
 from .task_queue import recover
@@ -18,7 +19,14 @@ async def run():
 
 def main():
     init_db()
-    with service_lock("enrichment"):
+    with ExitStack() as locks:
+        for name in (
+            "enrichment",
+            "presentation-briefs",
+            "presentation-waves",
+            "presentation-reports",
+        ):
+            locks.enter_context(service_lock(name))
         recover()
         asyncio.run(run())
 

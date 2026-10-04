@@ -19,22 +19,12 @@ def restart_delay(failures):
 def commands(args):
     from backend.config import settings
 
-    result = {
-        "api": [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "backend.app:app",
-            "--host",
-            args.host,
-            "--port",
-            str(args.port),
-            "--no-access-log",
-        ],
-        "worker": [sys.executable, "-m", "backend.worker"],
-        "feeds": [sys.executable, "-m", "backend.feeds"],
-        "enrichment": [sys.executable, "-m", "backend.enrichment"],
-    }
+    from backend.processes import application_commands
+
+    result = application_commands(sys.executable, args.host, args.port)
+    result.pop("collector")
+    if not settings.edge_enabled:
+        result.pop("edge")
     if args.collector != "none":
         result["collector"] = [
             sys.executable,
@@ -71,6 +61,14 @@ def main():
         name: {"command": cmd, "process": None, "next": 0, "failures": 0}
         for name, cmd in commands(args).items()
     }
+    from backend.config import settings
+    from backend.processes import probe_for
+    from backend.watchdog import RecoveryPolicy, healthy
+    from concurrent.futures import ThreadPoolExecutor
+
+    policy = RecoveryPolicy()
+    pool = ThreadPoolExecutor(max_workers=12)
+    inspected = 0.0
     print(f"SeismicX: http://{args.host}:{args.port}", flush=True)
     try:
         while not stopping:
@@ -96,8 +94,34 @@ def main():
                         item["command"], cwd=ROOT, start_new_session=True
                     )
                     item["started"] = stamp
+            if stamp - inspected >= 2:
+
+                def inspect(item):
+                    name, child = item
+                    process = child["process"]
+                    pid = process.pid if process and process.poll() is None else None
+                    ok = healthy(
+                        name,
+                        pid,
+                        settings.data_dir,
+                        probe_for(name, settings.service_base_port, args.port),
+                    )
+                    return name, process, pid, ok
+
+                for name, process, pid, ok in pool.map(inspect, list(children.items())):
+                    if policy.update(name, pid, ok):
+                        print(
+                            f"{name} lost progress; restarting only this module",
+                            flush=True,
+                        )
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                inspected = stamp
             time.sleep(0.5)
     finally:
+        pool.shutdown(wait=False, cancel_futures=True)
         groups = [item["process"] for item in children.values() if item["process"]]
         for p in groups:
             try:

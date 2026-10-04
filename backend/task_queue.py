@@ -1,7 +1,7 @@
 """Bounded durable queues for idempotent presentation tasks, not scientific jobs.
 
-Producers only need SQLite. One enrichment consumer owns an OS file lock;
-only that owner may recover abandoned claims after a process restart.
+Producers only need SQLite. Each lane consumer owns an OS file lock; only that owner may recover
+its own abandoned claims after a process restart.
 """
 
 import asyncio
@@ -15,6 +15,7 @@ class DurableQueue:
     def __init__(self, lane, maxsize):
         self.lane, self.maxsize = lane, maxsize
         self.current = None
+        self.claimed_at = None
 
     def qsize(self):
         with connect() as db:
@@ -70,6 +71,7 @@ class DurableQueue:
                         (token, now(), row[0]),
                     )
                     self.current = (row[0], token)
+                    self.claimed_at = time.monotonic()
                     return json.loads(row[1])
             await asyncio.sleep(0.2)
 
@@ -81,6 +83,7 @@ class DurableQueue:
                     self.current,
                 )
             self.current = None
+            self.claimed_at = None
 
     def release(self):
         if self.current:
@@ -90,18 +93,21 @@ class DurableQueue:
                     (now(), *self.current),
                 )
             self.current = None
+            self.claimed_at = None
 
     async def join(self):
         while self.qsize():
             await asyncio.sleep(0.02)
 
 
-def recover():
-    """Called only while holding the enrichment service lock, never by API."""
+def recover(lanes=("briefs", "waves", "reports")):
+    """Called while holding every selected lane lock; never reclaim another lane."""
+    marks = ",".join("?" for _ in lanes)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         for row in db.execute(
-            "SELECT task_key,lane FROM presentation_tasks WHERE status='running' AND attempts>=3"
+            f"SELECT task_key,lane FROM presentation_tasks WHERE lane IN ({marks}) AND status='running' AND attempts>=3",
+            lanes,
         ).fetchall():
             payload = {
                 "status": "failed" if row[1] == "reports" else "unavailable",
@@ -117,6 +123,6 @@ def recover():
             )
             db.execute("DELETE FROM presentation_tasks WHERE task_key=?", (row[0],))
         db.execute(
-            "UPDATE presentation_tasks SET status='queued',token=NULL,updated_at=? WHERE status='running'",
-            (now(),),
+            f"UPDATE presentation_tasks SET status='queued',token=NULL,updated_at=? WHERE lane IN ({marks}) AND status='running'",
+            (now(), *lanes),
         )

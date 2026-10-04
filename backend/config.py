@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Literal
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,10 @@ class Settings(BaseSettings):
     llm_output_tokens: int = 1400
     seedlink_server: str = "geofon.gfz.de:18000"
     seedlink_shards: int = 1
+    service_base_port: int = Field(default=5013, ge=1024, le=65532)
+    collector_shard_timeout_seconds: int = Field(default=60, ge=20, le=3600)
+    collector_reconnect_max_seconds: int = Field(default=15, ge=1, le=60)
+    edge_cycle_timeout_seconds: int = Field(default=180, ge=30, le=3600)
     queue_capacity: int = 128
     waveform_retention_days: int = 7
     waveform_disk_limit_gb: float = 10

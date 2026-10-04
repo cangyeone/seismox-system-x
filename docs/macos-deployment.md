@@ -68,14 +68,17 @@ PNSN 使用原始未滤波三分量，保持 skill 的滑窗、归一化和后�
 python deploy/macos/install_launch_agents.py --root "$HOME/SeismicX"
 ```
 
-脚本创建 `~/Library/LaunchAgents/org.seismicx.{api,worker,collector,edge,feeds,enrichment,model}.plist（可选 tunnel 单独安装）`，使用 `gui/<uid>` 用户域。服务异常退出后自动重启，并在该用户登录时启动。它不是无需登录即可运行的系统 LaunchDaemon；启用了 FileVault 的机器重启后仍需解锁并登录。
+脚本创建 `~/Library/LaunchAgents/org.seismicx.{display,api,review,waveforms,analysis,briefs,storage,worker,collector,edge,feeds,model,watchdog}.plist（可选 tunnel 单独安装）`，使用 `gui/<uid>` 用户域。服务异常退出后自动重启，并在该用户登录时启动。它不是无需登录即可运行的系统 LaunchDaemon；启用了 FileVault 的机器重启后仍需解锁并登录。
 
 - `api`：网页 / API，0.0.0.0:5012。
 - `collector`：8 路 SeedLink 采集。
 - `edge`：连续窗口检测与关联任务提交。
 - `worker`：关联、定位和人工提交任务。
 - `feeds`：参考目录和台站清单同步，不随 API 重启。
-- `enrichment`：消费持久化演播解读、波形卡片和目录报告队列。
+- `display`：5012 网页和独立模块转发；api/review/waveforms/analysis 在回环 5013–5016。
+- `briefs`：事件解读独立消费；waveforms 和 analysis 各自消费波形与报告队列。
+- `storage`：容量维护；`watchdog`：检查工作进度，自动恢复卡死进程。
+- 旧 enrichment 用户服务由安装器退役，避免同时消费同一队列。
 - `model`：MLX LM，**仅监听 127.0.0.1:8012**，关闭 Qwen thinking，限制并发和提示缓存。
 - `tunnel`：Homebrew `frpc`，专用 STCP 配置。
 
@@ -123,3 +126,8 @@ python deploy/macos/migrate_database.py /Users/YOUR_USER/SeismicX/runtime/seismi
 API 只提交和读取后台资料任务；新增 feeds 与 enrichment 用户服务。队列去重、有界、持久化，模型不可用时保留目录和波形服务。新增 doctor、SQLite 快照脚本、可重复 Mac 安装入口和依赖锁。更新不涉及公网服务器配置，当前 Mac mini 的台站订阅、管理员、目录与模型配置保持原值。
 
 2026-10-04 解耦版本验收：在 Mac mini 独立目录新建应用及 MLX 虚拟环境，按安装入口执行固定算法安装、前端构建和 doctor；仅复用已下载的 Qwen 模型文件。79 项后端测试、9 项前端逻辑测试通过。独立进程实验验证 API 重启保留排队任务、模型接口不可用时统计可用、消费者强制退出后恢复任务并通过新 MLX 环境生成 Markdown 报告、已完成报告跨 API 重启复用。正式实例更新后 doctor 全部通过，198 台订阅继续采集，公开就绪接口 200，匿名运维接口 401。
+
+
+## 进程级故障隔离更新
+
+当前启动清单以 [运行与部署说明](运行与部署说明.md) 为准。公网入口继续指向 Mac mini 5012，内部新增端口无需对外开放。采集分片各自续传和恢复；标注、波形、目录分析和显示不共用进程。升级脚本先验证依赖，再停掉选中的旧实例并启动新服务，不重置 .env 或后台参数。依然只在桌面用户登录后自启动。

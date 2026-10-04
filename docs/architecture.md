@@ -2,28 +2,35 @@
 
 ```mermaid
 flowchart LR
-  Sources[FDSN / SeedLink] --> Collector[collector]
-  Collector --> Waves[原始波形文件与索引]
-  Waves --> Edge[连续 PNSN / edge]
-  Edge --> Jobs[持久科学任务队列]
-  API[API / 权限 / 查询] --> Jobs
-  Jobs --> Worker[worker / skill REAL / grid / ML]
-  Worker --> Catalog[目录 / 震相 / 审计]
-  Feeds[feeds / USGS / CENC / 台站清单] --> Catalog
-  API --> Queue[持久资料队列 / 去重与容量限制]
-  Queue --> Enrichment[enrichment / 三个独立消费循环]
-  Enrichment --> Model[本地 MLX / 显式在线模型]
-  Enrichment --> Cache[资料与报告缓存]
-  Cache --> API
-  Catalog --> API
+  Browser[浏览器] --> Display[display 静态界面 / 网关 5012]
+  Display --> API[api 目录查询 5013]
+  Display --> Review[review 标注 / 管理 5014]
+  Display --> Wave[waveforms 波形 5015]
+  Display --> Analysis[analysis 目录分析 5016]
+  Source[SeedLink / FDSN] --> Shards[collector 独立采集分片]
+  Shards --> Archive[波形文件 / 持久游标]
+  Archive --> Edge[edge PNSN]
+  Edge --> Jobs[科学任务队列]
+  Review --> Jobs
+  Jobs --> Worker[worker REAL / 定位 / ML]
+  Worker --> DB[目录 / 震相 / 审计]
+  Feeds[feeds 外部目录] --> DB
+  DB --> API
+  API --> Queue[持久资料队列]
+  Queue --> Briefs[briefs 事件解读 / 科普]
+  Archive --> Wave
+  Briefs --> Model[MLX 本地模型]
+  Analysis --> Model
+  Storage[storage 容量与保留] --> Archive
+  Watchdog[launchd + watchdog 进度检查] -. 独立恢复 .-> Shards
+  Watchdog -. 独立恢复 .-> Analysis
 ```
 
-安装、使用和故障排查见 [运行与部署说明](运行与部署说明.md)。`jobs.py` 是科学任务提交契约，生产者不导入 worker 入口；`task_queue.py` 和 `presentation_store.py` 是资料任务与结果存储边界；`compute.py` 负责与硬件无关的本地计算互斥。后续替换存储或模型适配器不需要改变网页请求协议。
+完整安装与恢复阈值见 [运行与部署说明第 5 节](运行与部署说明.md#5-模块边界与故障行为)。`routing.py` 是网关和接口服务共同使用的请求归属契约；`processes.py` 是本地启动器和 Mac 安装器共用的进程清单。显示进程不打开数据库，不加载算法/模型，后端处理互相独立；所有内部 HTTP 端口仅监听回环地址。
 
-API 不再启动外部目录同步、解读或报告消费线程。独立 `feeds` 与 `enrichment` 使用文件锁防止重复实例，服务管理器分别重启；服务心跳与队列指标可通过受认证的 `/api/admin/health` 查看。模型、反向代理等外部依赖由部署诊断另行检查，不能把进程心跳误认为上游健康。
+`jobs.py` 定义科学任务提交边界；`task_queue.py`、`presentation_store.py` 定义资料任务与结果存储边界。三条资料队列由不同进程消费，领取令牌防止旧消费者删除新消费者的任务；独占锁和按队列回收防止重启抢占健康消费者。队列有容量和重试次数上限，结果幂等写入，处理语义为至少一次。
 
-资料队列采用 SQLite 事务完成去重、限流和原子领取；任务有领取令牌，旧消费者不能删除新的领取。API 重启不会丢队列，消费者重启在取得独占锁后恢复中断任务，最多自动恢复三次处理中断。缓存写入幂等，但整体是至少一次执行，重启边界可能重复模型请求。三个资料消费循环同属一个进程，普通请求故障彼此隔离，进程故障则共同恢复。
-
+`liveness.py` 以原子文件发布进度；`watchdog.py` 结合 HTTP 探针处理仍有 PID 但不再工作的问题；`collector_shards.py` 仅恢复故障采集分片。主动停机不会触发重新 bootstrap。进程存活不代表外部数据源完整，也不等于 GPU 推理可成功。
 
 ## 数据契约
 
@@ -33,11 +40,11 @@ UTC ISO8601 带时区；WGS84；经纬度分别存储；深度向下为正，单
 
 ## 运行隔离
 
-一个 SQLite 数据目录只允许一个 worker（文件锁）。它从持久化任务表取任务，长时间算法在独立 subprocess 执行，单阶段15分钟限时。API 不等待算法完成。worker 活性心跳独立线程刷新。中断任务在 worker 重启时明确标为失败，用户可重试，不假装完成。
+一个 SQLite 数据目录只允许一个 worker（文件锁）。它从持久化任务表取任务，长时间算法在独立 subprocess 执行，单阶段15分钟限时。API 不等待算法完成。worker 状态心跳由线程刷新，守护用的文件进度另设任务期限，避免线程心跳掩盖任务卡死。中断任务在 worker 重启时明确标为失败，用户可重试，不假装完成。
 
 FDSN 请求单次时间窗≤30分钟、每批≤32台、下载线程4、HTTP超时45秒。UI 数据最大1000事件/页，波形每通道约1200个min/max桶。科学数据保存在原始精度，包络只用于显示。
 
-SeedLink4 上限4MB/packet，同步归档以TCP背压限制内存；游标按服务器+台站持久化，落盘后才推进。短暂断线可请求下一序号，服务端如果已淘汰旧数据仍可能有缺口，需用FDSN追补。服务端给出的格式/协议不支持时停止并显示错误。v3 使用 ObsPy，溢出计数可见，不声称零丢包。
+SeedLink4 上限4MB/packet，同步归档以TCP背压限制内存；游标按服务器+台站持久化，落盘后才推进。短暂断线可请求下一序号，服务端如果已淘汰旧数据仍可能有缺口，可通过历史任务/FDSN 人工补取，目前不自动补洞。服务端给出的格式/协议不支持时停止并显示错误。v3 使用 ObsPy，溢出计数可见，不声称零丢包。
 
 缓存清理只覆盖`runtime/waveforms`且按文件年龄，科研任务的`runtime/runs`输入不自动清理。总miniSEED容量达到阈值时暂停采集，避免悄悄耗尽磁盘。任务产物需要定期人工归档。
 
@@ -57,4 +64,4 @@ LLM只有统计和资料解释权限，不能修改事件、震相、台站或�
 
 公开只读数据与单管理员后台分离。管理员使用 scrypt 密码摘要、12 小时 HttpOnly / SameSite=Strict 会话 Cookie，HTTPS 下使用 Secure，写请求校验 CSRF 与 Origin。修改账号撤销所有会话；登录连续失败会限流。算法设置采用版本冲突检测并记录账号与配置快照；目录审计保留修改前后和理由。尚未实现多人 OIDC/RBAC；共享管理员账号不能区分实际操作者。密钥不回传前端。CSV字符串做公式注入转义。算法命令固定为参数数组，拒绝网页提交任意shell命令。
 
-备份使用SQLite backup API加原始波形/运行目录备份；保留技能固定版本与依赖锁。容器以非root用户运行。生产入口需TLS与访问控制。
+备份使用SQLite backup API加原始波形/运行目录备份；保留技能固定版本与依赖锁。容器以非root用户运行。生产入口需 TLS，后台写操作需要认证；公开查看不要求口令。

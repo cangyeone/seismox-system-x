@@ -10,6 +10,7 @@ from ..config import settings
 from ..db import init_db, connect, rows, state, now
 from ..algorithms import run_skill, read_csv
 from ..jobs import enqueue
+from ..liveness import beat
 
 
 def cached_window(station, start, end, destination):
@@ -290,12 +291,15 @@ def main():
     if settings.inference_backend not in {"bm1684x", "mps", "torch-cpu"}:
         raise RuntimeError("Continuous worker requires bm1684x, mps, or torch-cpu")
     while True:
+        beat("edge", ttl=settings.edge_cycle_timeout_seconds, phase="processing")
         started = time.monotonic()
         try:
-            cycle()
+            if settings.edge_enabled:
+                cycle()
         except Exception as exc:
             previous = state("edge") or {}
             state("edge", {**previous, "heartbeat": now(), "error": str(exc)[:500]})
+        beat("edge", ttl=settings.edge_interval_seconds + 30, phase="idle")
         time.sleep(
             max(1, settings.edge_interval_seconds - (time.monotonic() - started))
         )

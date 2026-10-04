@@ -20,4 +20,4 @@ COPY --from=frontend /app/dist ./dist
 RUN useradd --uid 10001 --create-home seismicx && mkdir /app/runtime && chown seismicx:seismicx /app/runtime
 USER seismicx
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "scripts/start.py", "--host", "0.0.0.0", "--port", "8000", "--collector", "seedlink"]

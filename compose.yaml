@@ -1,8 +1,11 @@
 services:
-  api:
+  app:
     build: .
+    init: true
     ports: ["127.0.0.1:8000:8000"]
     env_file: .env
+    environment:
+      SEISMICX_DATA_DIR: /app/runtime
     volumes: ["seismic-data:/app/runtime"]
     restart: unless-stopped
     healthcheck:
@@ -10,29 +13,5 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-  worker:
-    build: .
-    command: ["python", "-m", "backend.worker"]
-    env_file: .env
-    volumes: ["seismic-data:/app/runtime"]
-    restart: unless-stopped
-  feeds:
-    build: .
-    command: ["python", "-m", "backend.feeds"]
-    env_file: .env
-    volumes: ["seismic-data:/app/runtime"]
-    restart: unless-stopped
-  enrichment:
-    build: .
-    command: ["python", "-m", "backend.enrichment"]
-    env_file: .env
-    volumes: ["seismic-data:/app/runtime"]
-    restart: unless-stopped
-  collector:
-    build: .
-    command: ["python", "-m", "backend.collector", "--mode", "fdsn"]
-    env_file: .env
-    volumes: ["seismic-data:/app/runtime"]
-    restart: unless-stopped
 volumes:
   seismic-data:

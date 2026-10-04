@@ -106,3 +106,106 @@ def test_archive_rejects_wrong_location_without_advancing_cursor(tmp_path, monke
             "XX_TEST", 1, stream, {"XX_TEST": [{"id": "XX.TEST.", "location": ""}]}
         )
     assert batch.count == 0 and batch.cursors == {}
+
+
+def test_idle_disconnect_commits_complete_packet_before_reconnect(
+    tmp_path, monkeypatch
+):
+    import io
+    import socket
+    import numpy as np
+    from argparse import Namespace
+    from obspy import Stream, Trace
+    import backend.seedlink4 as receiver
+    from backend.config import settings
+    from backend.db import init_db, state
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    init_db()
+    station = {
+        "id": "XX.TEST.",
+        "network": "XX",
+        "station": "TEST",
+        "location": "",
+        "channel": "BH?",
+    }
+    monkeypatch.setattr(receiver, "subscriptions", lambda args: [station])
+    monkeypatch.setattr(receiver, "storage_problem", lambda: None)
+    output = io.BytesIO()
+    Stream(
+        [
+            Trace(
+                np.arange(100, dtype=np.int32),
+                header={
+                    "network": "XX",
+                    "station": "TEST",
+                    "channel": "BHZ",
+                    "sampling_rate": 100,
+                },
+            )
+        ]
+    ).write(output, format="MSEED")
+    payload, sid = output.getvalue(), b"XX_TEST"
+    frame = b"SE2D" + struct.pack("<IQB", len(payload), 321, len(sid)) + sid + payload
+
+    class IdleSocket(Socket):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def settimeout(self, _):
+            pass
+
+        def sendall(self, _):
+            pass
+
+        def recv(self, count):
+            if not self.data:
+                raise socket.timeout("no more records")
+            return super().recv(count)
+
+    fake = IdleSocket(
+        b"SeedLink SLPROTO:4.0\r\nfixture\r\nOK\r\nOK\r\nOK\r\nOK\r\n" + frame
+    )
+    monkeypatch.setattr(receiver.socket, "create_connection", lambda *a, **kw: fake)
+
+    class ReconnectReached(BaseException):
+        pass
+
+    def end(_):
+        raise ReconnectReached
+
+    monkeypatch.setattr(receiver.time, "sleep", end)
+    with pytest.raises(ReconnectReached):
+        receiver.run(Namespace(server="fixture:18000", shard=0, shards=1))
+    assert state("seedlink-cursor:fixture:18000:XX_TEST") == {"sequence": 321}
+
+
+def test_legacy_uses_same_disjoint_station_partition(monkeypatch):
+    from argparse import Namespace
+    import backend.seedlink4 as receiver
+
+    stations = [
+        {
+            "id": f"XX.STA{i}.{loc}",
+            "network": "XX",
+            "station": f"STA{i}",
+            "location": loc,
+        }
+        for i in range(100)
+        for loc in ("", "00")
+    ]
+    monkeypatch.setattr(receiver, "rows", lambda _: stations)
+    partitions = [
+        receiver.subscriptions(Namespace(shard=i, shards=4)) for i in range(4)
+    ]
+    assert sorted(s["id"] for part in partitions for s in part) == sorted(
+        s["id"] for s in stations
+    )
+    assert all(part for part in partitions)
+    for part in partitions:
+        assert all(
+            sum(other["station"] == s["station"] for other in part) == 2 for s in part
+        )

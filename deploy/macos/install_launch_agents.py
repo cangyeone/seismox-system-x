@@ -5,39 +5,28 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
+import json
 
-SERVICES = (
-    "api",
-    "worker",
-    "collector",
-    "edge",
-    "feeds",
-    "enrichment",
-    "model",
-    "tunnel",
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from backend.processes import application_commands, probe_for
+from backend.config import settings
+
+APP_SERVICES = tuple(application_commands("python"))
+SERVICES = (*APP_SERVICES, "model", "watchdog", "tunnel")
 
 
 def commands(root, host="0.0.0.0", port=5012):
     python = str(root / "venv/bin/python")
     return {
-        "api": [
+        **application_commands(python, host, port),
+        "watchdog": [
             python,
             "-m",
-            "uvicorn",
-            "backend.app:app",
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--no-access-log",
+            "backend.watchdog",
+            "--config",
+            str(root / "config/watchdog.json"),
         ],
-        **{
-            name: [python, "-m", "backend." + name]
-            for name in ("worker", "feeds", "enrichment")
-        },
-        "collector": [python, "-m", "backend.collector", "--mode", "seedlink"],
-        "edge": [python, "-m", "backend.edge.realtime"],
         "model": [
             str(root / "mlx-venv/bin/python"),
             "-m",
@@ -93,7 +82,7 @@ def main():
         "--services",
         nargs="+",
         choices=SERVICES,
-        default=["api", "worker", "collector", "edge", "feeds", "enrichment", "model"],
+        default=[*APP_SERVICES, "model", "watchdog"],
     )
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=5012)
@@ -105,7 +94,11 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be 1–65535")
+    if settings.service_base_port <= args.port <= settings.service_base_port + 3:
+        parser.error("display port overlaps internal module ports")
     root = args.root.resolve()
+    if Path(__file__).resolve().parents[2] != root / "app":
+        parser.error("run the installer from the deployment's root/app checkout")
     specs = commands(root, args.host, args.port)
     validate(root, args.services, specs)
     domain = f"gui/{os.getuid()}"
@@ -118,7 +111,52 @@ def main():
         return
     agents.mkdir(parents=True, exist_ok=True)
     (root / "logs").mkdir(parents=True, exist_ok=True)
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    watched = {
+        name
+        for name in APP_SERVICES
+        if name in args.services or (agents / f"org.seismicx.{name}.plist").exists()
+    }
+    if "model" in args.services or (agents / "org.seismicx.model.plist").exists():
+        watched.add("model")
+    watch_config = {
+        "data_dir": str(settings.data_dir),
+        "services": {
+            name: {
+                "label": f"{domain}/org.seismicx.{name}",
+                "probe": probe_for(name, settings.service_base_port, args.port),
+            }
+            for name in sorted(watched)
+        },
+    }
+    config_path = root / "config/watchdog.json"
+    temporary = config_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(watch_config, indent=2))
+    temporary.replace(config_path)
+    # Retire the old shared consumer before starting per-lane owners.
+    if set(args.services) & {"briefs", "waveforms", "analysis"}:
+        old = agents / "org.seismicx.enrichment.plist"
+        subprocess.run(
+            ["launchctl", "bootout", f"{domain}/org.seismicx.enrichment"],
+            capture_output=True,
+        )
+        subprocess.run(
+            ["launchctl", "disable", f"{domain}/org.seismicx.enrichment"],
+            capture_output=True,
+        )
+        if old.exists():
+            old.replace(old.with_suffix(".plist.retired"))
+    # Stop all selected old versions first: the previous API owned port 5012.
     for service in args.services:
+        subprocess.run(
+            ["launchctl", "bootout", f"{domain}/org.seismicx.{service}"],
+            capture_output=True,
+        )
+    ordered = sorted(
+        args.services,
+        key=lambda name: {"storage": -1, "display": 1, "watchdog": 2}.get(name, 0),
+    )
+    for service in ordered:
         label = f"org.seismicx.{service}"
         path = agents / f"{label}.plist"
         config = {
@@ -127,7 +165,7 @@ def main():
             "WorkingDirectory": str(root / ("models" if service == "model" else "app")),
             "RunAtLoad": True,
             "KeepAlive": True,
-            "ThrottleInterval": 10,
+            "ThrottleInterval": 2 if service == "collector" else 5,
             "ExitTimeOut": 20,
             "EnvironmentVariables": {
                 "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -141,10 +179,6 @@ def main():
             "StandardOutPath": str(root / "logs" / f"{service}.log"),
             "StandardErrorPath": str(root / "logs" / f"{service}.log"),
         }
-        # Validate every prerequisite before touching any running service.
-        subprocess.run(
-            ["launchctl", "bootout", f"{domain}/{label}"], capture_output=True
-        )
         temporary = path.with_suffix(".plist.tmp")
         with temporary.open("wb") as handle:
             plistlib.dump(config, handle)

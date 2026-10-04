@@ -1,7 +1,8 @@
 """Local health facts; optional model/network failures do not invalidate API readiness."""
 
 import shutil
-from datetime import datetime, timezone
+import time
+from .liveness import read, expired
 from .config import settings
 from .db import one, rows, state, now
 
@@ -14,29 +15,43 @@ def ready():
 def snapshot():
     ready()
     services = {}
-    limits = {"worker": 30, "collector": 180, "feeds": 30, "enrichment": 30}
+    names = [
+        "display",
+        "api",
+        "review",
+        "waveforms",
+        "analysis",
+        "briefs",
+        "worker",
+        "collector",
+        "feeds",
+        "storage",
+    ]
     if settings.edge_enabled:
-        limits["edge"] = max(180, settings.edge_interval_seconds * 3)
-    for name, limit in limits.items():
-        value = state(name) or {}
-        try:
-            age = max(
-                0,
-                (
-                    datetime.now(timezone.utc)
-                    - datetime.fromisoformat(value["heartbeat"].replace("Z", "+00:00"))
-                ).total_seconds(),
-            )
-        except (KeyError, TypeError, ValueError):
-            age = None
+        names.append("edge")
+    if read("watchdog"):
+        names.append("watchdog")
+    for name in names:
+        lease = read(name)
+        value = state("collector-storage" if name == "storage" else name) or {}
+        age = max(0, time.monotonic() - lease["monotonic"]) if lease else None
         services[name] = {
-            "status": "ok" if age is not None and age <= limit else "stale",
+            "status": "stale"
+            if expired(lease, lease.get("pid") if lease else None)
+            else "ok",
             "age_seconds": round(age, 1) if age is not None else None,
             "has_error": bool(value.get("error") or value.get("errors")),
         }
+    shards = (state("collector") or {}).get("shard_status", [])
+    for shard in shards:
+        lease = read(f"collector-shard-{shard['shard']}")
+        shard["healthy"] = bool(shard.get("pid")) and not expired(
+            lease, shard.get("pid")
+        )
     disk = shutil.disk_usage(settings.data_dir)
     degraded = (
         any(v["status"] != "ok" or v["has_error"] for v in services.values())
+        or any(not s["healthy"] for s in shards)
         or disk.free < 2 * 1024**3
     )
     return {
@@ -44,6 +59,21 @@ def snapshot():
         "time": now(),
         "database": "ok",
         "services": services,
+        "shards": [
+            {
+                k: s.get(k)
+                for k in (
+                    "shard",
+                    "pid",
+                    "healthy",
+                    "restarts",
+                    "last_restart_reason",
+                    "received",
+                    "dropped",
+                )
+            }
+            for s in shards
+        ],
         "queues": rows(
             "SELECT lane,status,count(*) AS count FROM presentation_tasks GROUP BY lane,status"
         ),
