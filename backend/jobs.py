@@ -11,6 +11,10 @@ def enqueue(kind, payload):
         from .runtime_settings import task_config
 
         payload = task_config(payload)
+    if kind == "magnitude":
+        from .magnitudes import request
+
+        payload = request(payload)
     job_id = uuid.uuid4().hex
     with connect() as db:
         enqueue_in_transaction(db, kind, payload, job_id)

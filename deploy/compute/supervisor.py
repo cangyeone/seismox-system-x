@@ -21,7 +21,7 @@ def main():
     parser.add_argument(
         "--services",
         nargs="+",
-        choices=["edge", "edge-association", "worker"],
+        choices=["edge", "edge-association", "worker", "magnitude"],
         default=["edge", "worker"],
     )
     parser.add_argument("--workers", type=int, default=1)
@@ -33,13 +33,34 @@ def main():
         "edge": "backend.edge.realtime",
         "edge-association": "backend.edge.stream_association",
         "worker": "backend.worker",
+        "magnitude": "backend.worker",
     }
     commands = {}
     for name in dict.fromkeys(args.services):
         if name == "worker":
             for index in range(args.workers):
                 slot = f"worker-{index + 1}"
-                commands[slot] = [sys.executable, "-m", modules[name], "--id", slot]
+                commands[slot] = [
+                    sys.executable,
+                    "-m",
+                    modules[name],
+                    "--id",
+                    slot,
+                    "--kinds",
+                    "detect",
+                    "relocate",
+                    "sync",
+                ]
+        elif name == "magnitude":
+            commands[name] = [
+                sys.executable,
+                "-m",
+                modules[name],
+                "--id",
+                "magnitude",
+                "--kinds",
+                "magnitude",
+            ]
         else:
             commands[name] = [sys.executable, "-m", modules[name]]
     stopping = False

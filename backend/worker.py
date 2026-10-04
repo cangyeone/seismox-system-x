@@ -11,8 +11,8 @@ from .job_leases import claim_next, identity, renew, fence, bind, workdir, Lease
 from .liveness import beat
 
 
-def process_one(owner=None, service_name="worker"):
-    found = claim_next(owner or identity())
+def process_one(owner=None, service_name="worker", kinds=None):
+    found = claim_next(owner or identity(), kinds)
     if found is None:
         return False
     job, claim = found
@@ -98,6 +98,9 @@ def main():
     parser.add_argument(
         "--id", default="", help="Distinct local process slot, e.g. worker-2"
     )
+    parser.add_argument(
+        "--kinds", nargs="+", choices=["detect", "relocate", "magnitude", "sync"]
+    )
     args = parser.parse_args()
     init_db()
     owner = args.id or identity()
@@ -108,7 +111,11 @@ def main():
         while True:
             try:
                 beat(args.id or "worker", ttl=30, phase="idle", owner=owner)
-                if not process_one(owner, args.id or "worker"):
+                if args.kinds and "magnitude" in args.kinds:
+                    from .magnitudes import dispatch
+
+                    dispatch()
+                if not process_one(owner, args.id or "worker", args.kinds):
                     time.sleep(1)
             except STORAGE_ERRORS:
                 logging.exception(

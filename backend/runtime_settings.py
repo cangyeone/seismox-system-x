@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fastapi import HTTPException
 from .config import settings
 from .storage_policy import StoragePolicy
+from .magnitude_config import Magnitude
 from .db import transaction_lock, connect, state, audit, now
 
 
@@ -227,6 +228,7 @@ class RuntimeConfig(StrictModel):
     phase: Phase = Field(default_factory=Phase)
     association: Association = Field(default_factory=Association)
     location: Location = Field(default_factory=Location)
+    magnitude: Magnitude = Field(default_factory=Magnitude)
     system: System = Field(default_factory=System)
 
 
@@ -273,7 +275,7 @@ def save(data: UpdateConfig, username):
         if old["revision"] != data.revision:
             raise HTTPException(409, "配置已被其他会话修改，请重新载入后保存")
         updated_config = data.config.model_dump()
-        for group in ("storage", "picking"):
+        for group in ("storage", "picking", "magnitude"):
             if group not in data.config.model_fields_set and group in old["config"]:
                 updated_config[group] = old["config"][group]
         result = {

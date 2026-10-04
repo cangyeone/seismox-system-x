@@ -84,7 +84,7 @@ def recover_expired(con):
     ).fetchall()
     for row in rows:
         retry = (
-            row["kind"] == "detect"
+            row["kind"] in {"detect", "magnitude"}
             and row["attempts"] is not None
             and row["attempts"] < settings.worker_max_attempts
         )
@@ -92,7 +92,7 @@ def recover_expired(con):
             "UPDATE jobs SET status=?,error=?,updated_at=? WHERE id=?",
             (
                 "queued" if retry else "failed",
-                "工作租约过期；检测任务重试"
+                "工作租约过期；幂等科学任务重试"
                 if retry
                 else "工作租约过期；保留现场，请人工重试",
                 now(),
@@ -102,15 +102,22 @@ def recover_expired(con):
     return len(rows)
 
 
-def claim_next(owner):
+def claim_next(owner, kinds=None):
+    if kinds is not None and (
+        not kinds or set(kinds) - {"detect", "relocate", "magnitude", "sync"}
+    ):
+        raise ValueError("Unknown scientific task kind")
     with connect() as con:
         backend = dialect(con)
         if not backend.distributed:
             backend.lock(con, "job-lease")
         recover_expired(con)
         row = con.execute(
-            "SELECT * FROM jobs WHERE status='queued' ORDER BY created_at,id LIMIT 1"
-            + backend.claim_clause()
+            "SELECT * FROM jobs WHERE status='queued'"
+            + (" AND kind IN (" + ",".join("?" for _ in kinds) + ")" if kinds else "")
+            + " ORDER BY created_at,id LIMIT 1"
+            + backend.claim_clause(),
+            tuple(kinds or ()),
         ).fetchone()
         if not row:
             return None

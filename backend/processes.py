@@ -26,8 +26,26 @@ def application_commands(python, host="127.0.0.1", port=5012):
         },
         **{
             name: [python, "-m", "backend." + name]
-            for name in ("worker", "feeds", "briefs", "storage")
+            for name in ("feeds", "briefs", "storage")
         },
+        "worker": [
+            python,
+            "-m",
+            "backend.worker",
+            "--kinds",
+            "detect",
+            "relocate",
+            "sync",
+        ],
+        "magnitude": [
+            python,
+            "-m",
+            "backend.worker",
+            "--id",
+            "magnitude",
+            "--kinds",
+            "magnitude",
+        ],
         "archive": [python, "-m", "backend.waveform_archive"],
         "collector": [python, "-m", "backend.collector", "--mode", "seedlink"],
         **(

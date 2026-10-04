@@ -662,11 +662,84 @@
         "title": "Login",
         "type": "object"
       },
-      "MagnitudeInput": {
+      "Magnitude": {
+        "additionalProperties": false,
         "properties": {
+          "auto_enabled": {
+            "default": false,
+            "title": "Auto Enabled",
+            "type": "boolean"
+          },
+          "freqmax": {
+            "default": 10,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Freqmax",
+            "type": "number"
+          },
+          "freqmin": {
+            "default": 0.8,
+            "exclusiveMinimum": 0.0,
+            "maximum": 20.0,
+            "title": "Freqmin",
+            "type": "number"
+          },
+          "max_distance_km": {
+            "default": 600,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Max Distance Km",
+            "type": "number"
+          },
+          "max_station_deviation": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Max Station Deviation",
+            "type": "number"
+          },
+          "max_stations": {
+            "default": 32,
+            "maximum": 64.0,
+            "minimum": 2.0,
+            "title": "Max Stations",
+            "type": "integer"
+          },
+          "min_stations": {
+            "default": 2,
+            "maximum": 32.0,
+            "minimum": 2.0,
+            "title": "Min Stations",
+            "type": "integer"
+          },
+          "pre_filt_f1": {
+            "default": 0.001,
+            "exclusiveMinimum": 0.0,
+            "title": "Pre Filt F1",
+            "type": "number"
+          },
+          "pre_filt_f2": {
+            "default": 0.016666666666666666,
+            "exclusiveMinimum": 0.0,
+            "title": "Pre Filt F2",
+            "type": "number"
+          },
+          "pre_filt_f3": {
+            "default": 10,
+            "exclusiveMinimum": 0.0,
+            "title": "Pre Filt F3",
+            "type": "number"
+          },
+          "pre_filt_f4": {
+            "default": 20,
+            "exclusiveMinimum": 0.0,
+            "title": "Pre Filt F4",
+            "type": "number"
+          },
           "region": {
-            "default": "R13",
+            "default": "",
             "enum": [
+              "",
               "R11",
               "R12",
               "R13",
@@ -675,6 +748,71 @@
             ],
             "title": "Region",
             "type": "string"
+          },
+          "require_two_horizontals": {
+            "default": true,
+            "title": "Require Two Horizontals",
+            "type": "boolean"
+          },
+          "response_water_level": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Response Water Level",
+            "type": "number"
+          },
+          "scope_east": {
+            "default": 0,
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Scope East",
+            "type": "number"
+          },
+          "scope_north": {
+            "default": 0,
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Scope North",
+            "type": "number"
+          },
+          "scope_south": {
+            "default": 0,
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Scope South",
+            "type": "number"
+          },
+          "scope_west": {
+            "default": 0,
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Scope West",
+            "type": "number"
+          }
+        },
+        "title": "Magnitude",
+        "type": "object"
+      },
+      "MagnitudeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "anyOf": [
+              {
+                "enum": [
+                  "R11",
+                  "R12",
+                  "R13",
+                  "R14",
+                  "R15"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
           }
         },
         "title": "MagnitudeInput",
@@ -896,6 +1034,9 @@
           },
           "location": {
             "$ref": "#/components/schemas/Location"
+          },
+          "magnitude": {
+            "$ref": "#/components/schemas/Magnitude"
           },
           "phase": {
             "$ref": "#/components/schemas/Phase"
@@ -1384,7 +1525,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "3.6.0"
+    "version": "3.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4771,7 +4912,7 @@
     },
     "/api/events/{eid}/magnitude": {
       "post": {
-        "description": "提交震级任务，202 返回 {id,status:queued}；region=R11…R15，状态从 /api/jobs 读取。",
+        "description": "提交独立震级任务，202 返回 {id,status:queued}；region 可覆盖后台 R11…R15，参数及事件版本在提交时固定。状态从 /api/jobs/{job_id} 读取。",
         "operationId": "magnitude_job_api_events__eid__magnitude_post",
         "parameters": [
           {
@@ -5654,6 +5795,137 @@
         "x-access": "admin",
         "x-module": "review",
         "x-retry": "read-before-retry"
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "description": "读取指定持久任务的状态、进度、结果及失败原因；仅管理员可访问。",
+        "operationId": "job_detail_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminSession": []
+          }
+        ],
+        "summary": "Job Detail",
+        "tags": [
+          "review"
+        ],
+        "x-access": "admin",
+        "x-module": "review",
+        "x-retry": "bounded-backoff"
       }
     },
     "/api/map/tiles/{kind}/{z}/{x}/{y}": {

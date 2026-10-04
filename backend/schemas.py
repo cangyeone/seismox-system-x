@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import re
 from typing import Literal
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def utc(value):
@@ -129,4 +129,5 @@ class LocationInput(BaseModel):
 
 
 class MagnitudeInput(BaseModel):
-    region: Literal["R11", "R12", "R13", "R14", "R15"] = "R13"
+    model_config = ConfigDict(extra="forbid")
+    region: Literal["R11", "R12", "R13", "R14", "R15"] | None = None

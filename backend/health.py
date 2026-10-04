@@ -24,6 +24,7 @@ def snapshot():
         "analysis",
         "briefs",
         "worker",
+        "magnitude",
         "collector",
         "feeds",
         "storage",

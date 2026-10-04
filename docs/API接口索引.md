@@ -227,7 +227,7 @@ Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[
 
 模块 `review` · 权限 `admin` · 操作 `magnitude_job_api_events__eid__magnitude_post`
 
-提交震级任务，202 返回 {id,status:queued}；region=R11…R15，状态从 /api/jobs 读取。
+提交独立震级任务，202 返回 {id,status:queued}；region 可覆盖后台 R11…R15，参数及事件版本在提交时固定。状态从 /api/jobs/{job_id} 读取。
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 - JSON 请求体：`#/components/schemas/MagnitudeInput`
@@ -279,6 +279,14 @@ Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[
 提交检测/关联任务，202 返回 {id,status:queued}；随后 GET /api/jobs。最多 32 站、1800 秒。
 
 - JSON 请求体：`#/components/schemas/WindowInput`
+
+## GET `/api/jobs/{job_id}`
+
+模块 `review` · 权限 `admin` · 操作 `job_detail_api_jobs__job_id__get`
+
+读取指定持久任务的状态、进度、结果及失败原因；仅管理员可访问。
+
+- `job_id`：path，必填，`{"type": "string", "title": "Job Id"}`
 
 ## GET `/api/map/tiles/{kind}/{z}/{x}/{y}`
 

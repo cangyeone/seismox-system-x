@@ -87,6 +87,12 @@ const sections = [
     "Location",
   ],
   [
+    "magnitude",
+    "震级计算 ML",
+    "SeismicX skill · seedtools DD1。自动定位后由独立工作进程计算；启用前选择适用区域曲线与范围。预滤波仅用于震级响应处理，连续拾取保持原始波形。",
+    "Magnitude",
+  ],
+  [
     "system",
     "系统与模型",
     "下一轮采集目录、推理或模型任务自动读取。已开始的编目任务保留提交时的参数版本。",
@@ -95,6 +101,24 @@ const sections = [
 ];
 const labels: Record<string, string> = {
   ...locationLabels,
+  auto_enabled: "定位后自动计算 ML",
+  region: "ML 区域修正曲线",
+  scope_south: "自动 ML 适用范围 · 南界纬度 / °",
+  scope_north: "自动 ML 适用范围 · 北界纬度 / °",
+  scope_west: "自动 ML 适用范围 · 西界经度 / °",
+  scope_east: "自动 ML 适用范围 · 东界经度 / °",
+  min_stations: "ML 最少有效台站数",
+  max_stations: "ML 单事件最多台站数",
+  max_distance_km: "ML 最大震中距 / km",
+  require_two_horizontals: "要求双水平分量",
+  max_station_deviation: "台站 ML 偏离中位数最大值",
+  freqmin: "震级带通低频 / Hz",
+  freqmax: "震级带通高频 / Hz",
+  pre_filt_f1: "响应预滤波 f1 / Hz",
+  pre_filt_f2: "响应预滤波 f2 / Hz",
+  pre_filt_f3: "响应预滤波 f3 / Hz",
+  pre_filt_f4: "响应预滤波 f4 / Hz",
+  response_water_level: "响应反卷积水位 / dB",
   local_retention_hours: "本地保留期限 / 小时（0 = 不限期限）",
   local_max_gb: "本地波形最大容量 / GiB（0 = 不限容量）",
   local_reserve_gb: "本地最小剩余空间 / GiB",
@@ -185,6 +209,7 @@ export function Jobs({ jobs }: { jobs: Job[] }) {
                     {
                       detect: "自动编目",
                       relocate: "重新定位",
+                      magnitude: "响应标定震级",
                       sync: "数据同步",
                     } as Record<string, string>
                   )[j.kind] || j.kind}
@@ -359,9 +384,11 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                           ? draft.config.location.method === "bayes"
                             ? "BAYES"
                             : "GRID"
-                          : group === "storage"
-                            ? "STORAGE"
-                            : "EDGE / LLM"}
+                          : group === "magnitude"
+                            ? "ML / DD1"
+                            : group === "storage"
+                              ? "STORAGE"
+                              : "EDGE / LLM"}
                   </span>
                 </div>
                 <p className="admin-description">{description}</p>
@@ -445,21 +472,23 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
                             >
                               {spec.enum.map((v) => (
                                 <option key={v} value={v}>
-                                  {group === "location"
-                                    ? locationOptions[v] || v
-                                    : v === "local"
-                                      ? "本地小模型（默认）"
-                                      : v === "cloud"
-                                        ? "在线大模型"
-                                        : v === "resample"
-                                          ? "重采样到指定频率（默认）"
-                                          : v === "native"
-                                            ? "保留原始采样率，不重采样"
-                                            : v === "ring"
-                                              ? "循环覆盖最旧归档"
-                                              : v === "pause"
-                                                ? "暂停归档，等待换盘"
-                                                : v}
+                                  {group === "magnitude"
+                                    ? v || "请选择已核验的区域曲线"
+                                    : group === "location"
+                                      ? locationOptions[v] || v
+                                      : v === "local"
+                                        ? "本地小模型（默认）"
+                                        : v === "cloud"
+                                          ? "在线大模型"
+                                          : v === "resample"
+                                            ? "重采样到指定频率（默认）"
+                                            : v === "native"
+                                              ? "保留原始采样率，不重采样"
+                                              : v === "ring"
+                                                ? "循环覆盖最旧归档"
+                                                : v === "pause"
+                                                  ? "暂停归档，等待换盘"
+                                                  : v}
                                 </option>
                               ))}
                             </select>

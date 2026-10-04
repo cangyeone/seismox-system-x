@@ -174,7 +174,7 @@ def relocate_job(eid: str, data: LocationInput):
 @router.post("/api/events/{eid}/magnitude", status_code=202)
 def magnitude_job(eid: str, data: MagnitudeInput):
     require_event(eid)
-    return enqueue("magnitude", {"event_id": eid, **data.model_dump()})
+    return enqueue("magnitude", {"event_id": eid, **data.model_dump(exclude_none=True)})
 
 
 @router.post("/api/sync", status_code=202)
@@ -185,6 +185,16 @@ def sync_job():
 @router.get("/api/jobs")
 def jobs():
     return rows("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 50")
+
+
+@router.get("/api/jobs/{job_id}")
+def job_detail(job_id: str):
+    from ..db import one
+
+    job = one("SELECT * FROM jobs WHERE id=?", (job_id,))
+    if not job:
+        raise HTTPException(404, "任务不存在")
+    return job
 
 
 @router.get("/api/settings")

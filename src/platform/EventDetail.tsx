@@ -1,3 +1,4 @@
+import MagnitudePanel from "./MagnitudePanel";
 import LocationResult from "./LocationResult";
 import { useAdmin } from "./auth";
 import { useEffect, useState } from "react";
@@ -377,42 +378,13 @@ export default function EventDetail({
                   重新定位
                 </button>
               </div>
-              <form
-                className="relocate"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const d = new FormData(e.currentTarget);
-                  try {
-                    await post(`/events/${encodeURIComponent(id)}/magnitude`, {
-                      region: d.get("region"),
-                    });
-                    setNotice(
-                      "仪器响应标定与 ML 计算已排队；完成后需复核区域曲线与饱和效应。",
-                    );
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
+              <MagnitudePanel
+                event={event}
+                onComplete={() => {
+                  load();
+                  onChange();
                 }}
-              >
-                <h4>响应标定 ML</h4>
-                <p>
-                  使用技能中的 seedtools DD1。自动读取事件时段的仪器响应；区域 R
-                  曲线需由使用者核验。
-                </p>
-                <Field label="区域修正曲线">
-                  <select name="region" defaultValue="R13">
-                    {["R11", "R12", "R13", "R14", "R15"].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                </Field>
-                <button
-                  className="full"
-                  disabled={!event.picks?.some((p) => p.phase.startsWith("S"))}
-                >
-                  计算候选 ML
-                </button>
-              </form>
+              />
             </>
           )}
           <div className="provenance">

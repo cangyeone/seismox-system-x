@@ -42,6 +42,8 @@ def run_skill(args, work):
             run_pick(args)
             return
     command = [sys.executable, str(script), *map(str, args)]
+    if args[0] == "magnitude-ml":
+        command = [sys.executable, "-m", "backend.magnitude_runner", *map(str, args[1:])]
     with (work / "commands.jsonl").open("a") as handle:
         handle.write(json.dumps(command) + "\n")
     import os
@@ -390,7 +392,7 @@ def detect(job_id, data, progress):
                 "location": event.get("location_detail"),
                 "qc": qc,
                 "configuration": data["_configuration"],
-                "magnitude": "未计算：需区域响应与标定",
+                "magnitude": {"status": "not_requested", "message": "等待区域 ML 配置"},
                 "reference_event": data.get("event_id"),
             }
             inserted = db.execute(
@@ -440,6 +442,10 @@ def detect(job_id, data, progress):
                             waveform_objects[pick["waveform_path"]],
                         ),
                     )
+            if inserted:
+                from .magnitudes import after_location
+
+                after_location(db, eid, data["_configuration"])
             ids.append(eid)
     return {
         "events": ids,
@@ -588,133 +594,14 @@ def relocate(job_id, data, progress):
             updated,
             "根据当前震相重新定位；" + model_name(data),
         )
+        from .magnitudes import after_location
+
+        after_location(db, event["id"], data["_configuration"])
     return {"event": event["id"], "location": updated, "run": job_id}
 
 
 def magnitude(job_id, data, progress):
-    """Calibrated skill ML only: response failures never fall back to raw counts."""
-    import io
-    from obspy import Inventory, read_inventory
-    from .sources import get, PROVIDERS
+    # Compatibility boundary; response/QC logic lives in an independent module.
+    from .magnitudes import calculate
 
-    event = one("SELECT * FROM events WHERE id=?", (data["event_id"],))
-    picks = rows("SELECT * FROM picks WHERE event_id=?", (event["id"],))
-    if not any(p["phase"].startswith("S") for p in picks):
-        raise ValueError("标定 ML 需要 S 震相及对应的水平分量")
-    work = workdir(job_id)
-    work.mkdir(parents=True, exist_ok=True)
-    inventory = Inventory([], source="FDSN responses")
-    stations = [
-        one("SELECT * FROM stations WHERE id=?", (sid,))
-        for sid in {p["station_id"] for p in picks}
-    ]
-    from datetime import datetime, timedelta
-
-    origin = datetime.fromisoformat(event["origin_time"].replace("Z", "+00:00"))
-    start = (origin - timedelta(seconds=30)).isoformat()
-    end = (origin + timedelta(seconds=300)).isoformat()
-    export = []
-    progress("获取事件时段 StationXML 仪器响应")
-    for s in stations:
-        response = get(
-            PROVIDERS[s["provider"]] + "/fdsnws/station/1/query",
-            {
-                "net": s["network"],
-                "sta": s["station"],
-                "loc": s["location"] or "*",
-                "cha": s["channel"],
-                "start": start,
-                "end": end,
-                "level": "response",
-                "format": "xml",
-            },
-        )
-        inventory += read_inventory(io.BytesIO(response.content))
-        path, _ = fetch_waveform(s, start, end, work / "waveforms")
-        for p in picks:
-            if p["station_id"] == s["id"]:
-                export.append(
-                    {
-                        **p,
-                        "pick_id": p["id"],
-                        "network": s["network"],
-                        "station": s["station"],
-                        "location": s["location"],
-                        "waveform_path": str(path),
-                    }
-                )
-    inventory.write(str(work / "stations.xml"), format="STATIONXML")
-    write_csv(work / "stations.csv", station_export(stations))
-    write_csv(work / "picks.csv", export)
-    write_csv(work / "events.csv", [{**event, "event_id": event["id"]}])
-    progress("SeismicX seedtools DD1 响应校正与 ML 计算")
-    run_skill(
-        [
-            "magnitude-ml",
-            "-e",
-            work / "events.csv",
-            "-p",
-            work / "picks.csv",
-            "-s",
-            work / "stations.csv",
-            "--inventory",
-            work / "stations.xml",
-            "--region",
-            data["region"],
-            "-o",
-            work / "events-ml.csv",
-            "--station-output",
-            work / "station-ml.csv",
-        ],
-        work,
-    )
-    station_results = read_csv(work / "station-ml.csv")
-    calibrated = [
-        r
-        for r in station_results
-        if r.get("quality") == "seedtools_response_simulated_um"
-        and number(r.get("ml")) is not None
-    ]
-    if len(calibrated) < 2:
-        raise ValueError("有效响应标定台站少于 2 个，保留原震级；查看 station-ml.csv")
-    from statistics import median
-
-    ml = median(float(r["ml"]) for r in calibrated)
-    if not -3 <= ml <= 10:
-        raise ValueError("ML 超出合理范围，未写入事件")
-    with connect() as db:
-        fence(db)
-        current = dict(
-            db.execute("SELECT * FROM events WHERE id=?", (event["id"],)).fetchone()
-        )
-        if current["version"] != event["version"]:
-            raise ValueError("计算期间事件已修改，请重试")
-        provenance = json.loads(current["provenance"])
-        provenance["magnitude"] = {
-            "method": "seedtools-dd1",
-            "region": data["region"],
-            "stations": len(calibrated),
-            "run": job_id,
-            "quality": "response calibrated; regional curve and saturation require review",
-        }
-        changed = db.execute(
-            "UPDATE events SET magnitude=?,magnitude_type='ML',status='candidate',version=version+1,provenance=?,updated_at=? WHERE id=? AND version=?",
-            (ml, json.dumps(provenance), now(), event["id"], current["version"]),
-        ).rowcount
-        if changed != 1:
-            raise ValueError("计算期间事件已修改，请重试")
-        audit(
-            db,
-            "event",
-            event["id"],
-            current,
-            {"magnitude": ml, "region": data["region"], "run": job_id},
-            "技能响应标定 ML；区域曲线需复核",
-        )
-    return {
-        "event": event["id"],
-        "magnitude": ml,
-        "magnitude_type": "ML",
-        "stations": calibrated,
-        "run": job_id,
-    }
+    return calculate(job_id, data, progress, run_skill=run_skill)
