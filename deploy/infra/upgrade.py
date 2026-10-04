@@ -110,6 +110,7 @@ def upgrade(root, revision, expect, apply=False, expand_schema=False):
                 "schema_expansions": expansions,
             }
             atomic_json(backup / "release.json", record)
+            writes_opened = False
 
             def start():
                 # Read the service graph from the selected checkout, including after
@@ -167,9 +168,16 @@ def upgrade(root, revision, expect, apply=False, expand_schema=False):
                     )
                 shutil.rmtree(root / "app/dist")
                 shutil.copytree(stage / "dist", root / "app/dist")
+                writes_opened = True
                 start()
                 record["status"] = "ready"
             except Exception:
+                if writes_opened:
+                    # New object references/envelopes can already be committed. Old
+                    # source may not understand them even when DDL is additive.
+                    record["status"] = "forward_repair_required"
+                    atomic_json(backup / "release.json", record)
+                    raise
                 for name in services:
                     d.stop(name)
                 d.run("git", "switch", "--detach", expect)
