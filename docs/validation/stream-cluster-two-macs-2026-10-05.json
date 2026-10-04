@@ -1,0 +1,132 @@
+{
+  "ok": true,
+  "scope": "12 synthetic 100 Hz three-component stations; real CPU + Metal v3 JIT; two physical Macs; isolated PostgreSQL + S3 HTTP over SSH tunnel",
+  "lease_seconds": 20,
+  "takeover_seconds": 22.42,
+  "transferred_stations": 8,
+  "before": {
+    "multi_node": true,
+    "domains": [
+      {
+        "kind": "picking",
+        "partitions": 256,
+        "owned_partitions": 256,
+        "unassigned_partitions": 0
+      }
+    ],
+    "nodes": [
+      {
+        "kind": "picking",
+        "node": "validation-mini:picking",
+        "live": true,
+        "lease_remaining_seconds": 16.0,
+        "owned_partitions": 116,
+        "report": {
+          "active_stations": 8,
+          "assigned_stations": 8,
+          "over_capacity": 0,
+          "windows": 0,
+          "backlog_windows": 0,
+          "picks": 0,
+          "waiting_stations": 0,
+          "error_stations": 0,
+          "cycle_seconds": 0.01848537498153746
+        }
+      },
+      {
+        "kind": "picking",
+        "node": "validation-local:picking",
+        "live": true,
+        "lease_remaining_seconds": 14.3,
+        "owned_partitions": 140,
+        "report": {
+          "active_stations": 4,
+          "assigned_stations": 4,
+          "over_capacity": 0,
+          "windows": 0,
+          "backlog_windows": 0,
+          "picks": 0,
+          "waiting_stations": 0,
+          "error_stations": 0,
+          "cycle_seconds": 0.002774416992906481
+        }
+      }
+    ],
+    "checkpoint_stations": 12,
+    "oldest_fixed_time": 1791131870.52,
+    "association_retrying_groups": 0,
+    "database_time": 1791131881.213653,
+    "lease_seconds": 20
+  },
+  "after": {
+    "multi_node": true,
+    "domains": [
+      {
+        "kind": "picking",
+        "partitions": 256,
+        "owned_partitions": 256,
+        "unassigned_partitions": 0
+      }
+    ],
+    "nodes": [
+      {
+        "kind": "picking",
+        "node": "validation-local:picking",
+        "live": true,
+        "lease_remaining_seconds": 18.6,
+        "owned_partitions": 256,
+        "report": {
+          "active_stations": 4,
+          "assigned_stations": 4,
+          "over_capacity": 0,
+          "windows": 0,
+          "backlog_windows": 0,
+          "picks": 0,
+          "waiting_stations": 0,
+          "error_stations": 0,
+          "cycle_seconds": 0.0026293749979231507
+        }
+      },
+      {
+        "kind": "picking",
+        "node": "validation-mini:picking",
+        "live": false,
+        "lease_remaining_seconds": 0,
+        "owned_partitions": 0,
+        "report": {
+          "active_stations": 8,
+          "assigned_stations": 8,
+          "over_capacity": 0,
+          "windows": 0,
+          "backlog_windows": 0,
+          "picks": 0,
+          "waiting_stations": 0,
+          "error_stations": 0,
+          "cycle_seconds": 0.01848537498153746
+        }
+      }
+    ],
+    "checkpoint_stations": 12,
+    "oldest_fixed_time": 1791131891.0,
+    "association_retrying_groups": 0,
+    "database_time": 1791131903.628033,
+    "lease_seconds": 20
+  },
+  "checkpoint_monotonic": true,
+  "models": {
+    "validation-local": {
+      "batch_size": 4,
+      "backend": "PNSN v3 diff batch JIT / cpu",
+      "sequence": 1024,
+      "use_diff": true,
+      "model_sha256": "900dbf785d39b16fcaab5f53d04adddf6796b47f7aec17929abc6e7cfa5b2ddb"
+    },
+    "validation-mini": {
+      "batch_size": 4,
+      "backend": "PNSN v3 diff batch JIT / mps",
+      "sequence": 1024,
+      "use_diff": true,
+      "model_sha256": "900dbf785d39b16fcaab5f53d04adddf6796b47f7aec17929abc6e7cfa5b2ddb"
+    }
+  }
+}

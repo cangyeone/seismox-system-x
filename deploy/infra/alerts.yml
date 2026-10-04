@@ -101,3 +101,23 @@ groups:
         for: 30s
         labels: {severity: critical}
         annotations: {summary: '存在未完成外部归档就已超过本地保留策略的波形；请检查硬盘或增加缓冲'}
+      - alert: StreamingPartitionsUnassigned
+        expr: seismicx_stream_unassigned_partitions > 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: '实时拾取或关联分片超过接管期限仍无人处理'}
+      - alert: StreamingNodeOverCapacity
+        expr: seismicx_stream_over_capacity > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: '拾取节点超过单轮台站容量，正在轮转追赶；增加节点或调整权重'}
+      - alert: AssociationSliceRetrying
+        expr: seismicx_association_retrying_groups > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: '关联时间片持续重试，检查共享证据存储、采样缺口与任务队列'}
+      - alert: StreamingInputOrModelFailure
+        expr: seismicx_stream_error_stations > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: '实时拾取持续读数或推理失败，检查该节点的对象存储和模型'}

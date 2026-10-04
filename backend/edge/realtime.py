@@ -74,10 +74,10 @@ def regional_groups(stations):
     for ids in {tuple(sorted(g)) for g in groups.values()}:
         if len(ids) < 3:
             continue
-        for start in range(0, len(ids), 32):
+        for start in range(0, len(ids), 24):
             chunk = ids[start : start + 32]
-            # The final 1–2 stations overlap their preceding neighbors; never drop
-            # every station beyond the first 32 in a dense regional group.
+            # Eight shared stations between adjacent dense chunks provide common
+            # arrival evidence for catalog deduplication. Keep the final tail.
             chunks.add(chunk if len(chunk) >= 3 else ids[-3:])
     return [list(ids) for ids in sorted(chunks)]
 
@@ -339,11 +339,29 @@ def cycle():
     from .stream_worker import StreamingWorker
 
     configuration = refresh()
+    if (
+        _stream_worker is not None
+        and _stream_worker.leases.error == "processing-stalled"
+    ):
+        _stream_worker.leases.close()
+        _stream_worker = None
     if _stream_worker is None:
-        _stream_worker = StreamingWorker()
+        from .leases import PartitionLeases
+
+        _stream_worker = StreamingWorker(PartitionLeases("picking").start())
     report = _stream_worker.tick(configuration)
-    report["association_jobs"] = (state("edge-association") or {}).get("jobs", 0)
-    state("edge", report)
+    report["association_jobs"] = (
+        state(
+            "edge-association:" + settings.node_id
+            if settings.stream_cluster_enabled
+            else "edge-association"
+        )
+        or {}
+    ).get("jobs", 0)
+    state(
+        "edge:" + settings.node_id if settings.stream_cluster_enabled else "edge",
+        report,
+    )
     if time.monotonic() - _stream_worker.last_cleanup >= 300:
         cleanup()
         _stream_worker.last_cleanup = time.monotonic()
@@ -358,6 +376,8 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if settings.inference_backend not in {"bm1684x", "mps", "torch-cpu", "cpu"}:
         raise RuntimeError("Continuous worker requires bm1684x, mps, or torch-cpu")
+    if settings.stream_cluster_enabled and settings.inference_backend == "bm1684x":
+        raise ValueError("多机拾取仅支持 v3 batch JIT 后端")
     while True:
         beat("edge", ttl=settings.edge_cycle_timeout_seconds, phase="processing")
         started = time.monotonic()
@@ -365,8 +385,13 @@ def main():
             if settings.edge_enabled:
                 cycle()
         except Exception as exc:
-            previous = state("edge") or {}
-            state("edge", {**previous, "heartbeat": now(), "error": str(exc)[:500]})
+            key = (
+                "edge:" + settings.node_id
+                if settings.stream_cluster_enabled
+                else "edge"
+            )
+            previous = state(key) or {}
+            state(key, {**previous, "heartbeat": now(), "error": str(exc)[:500]})
         interval = (
             settings.edge_interval_seconds
             if settings.inference_backend == "bm1684x"

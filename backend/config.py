@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     pick_sample_rate_hz: float = 100.0
     pick_poll_seconds: float = 1
     pick_max_windows_per_station: int = 4
+    stream_cluster_enabled: bool = False
+    stream_partitions: int = Field(default=256, ge=16, le=1024)
+    stream_station_capacity: int = Field(default=0, ge=0, le=8192)
+    stream_node_weight: float = Field(default=1, ge=0.1, le=100)
+    stream_lease_seconds: int = Field(default=60, ge=20, le=300)
+    association_slices_per_tick: int = Field(default=32, ge=1, le=256)
     edge_enabled: bool = False
     edge_interval_seconds: int = 60
     edge_window_seconds: int = 180

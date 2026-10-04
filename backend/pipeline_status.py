@@ -35,7 +35,10 @@ def snapshot():
                 "SELECT c.job_id,c.owner,c.expires_at,c.attempts FROM job_claims c JOIN jobs j ON j.id=c.job_id WHERE j.status='running' ORDER BY c.expires_at LIMIT 100"
             )
         ]
+    from .edge.cluster_status import snapshot as cluster_snapshot
+
     return {
+        "stream_cluster": cluster_snapshot(),
         "contracts": {"database": 1, "queue": 1, "objects": 1, "scientific_inputs": 1},
         "database": {"backend": database().name, "distributed": database().distributed},
         "queue": {

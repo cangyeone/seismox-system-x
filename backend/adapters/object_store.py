@@ -147,8 +147,36 @@ def _s3_store(endpoint, region, bucket):
         raise RuntimeError(
             "Install requirements-objectstore.txt to enable S3"
         ) from None
+    # Explicit environment credentials take precedence; dotenv values
+    # are limited to explicit AWS credentials, never arbitrary process settings.
+    from dotenv import dotenv_values
+
+    local = dotenv_values(settings.model_config["env_file"])
+    credentials = {}
+    source = (
+        os.environ
+        if any(
+            os.environ.get(k)
+            for k in (
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "AWS_SESSION_TOKEN",
+                "AWS_PROFILE",
+            )
+        )
+        else local
+    )
+    for variable, argument in [
+        ("AWS_ACCESS_KEY_ID", "aws_access_key_id"),
+        ("AWS_SECRET_ACCESS_KEY", "aws_secret_access_key"),
+        ("AWS_SESSION_TOKEN", "aws_session_token"),
+    ]:
+        value = source.get(variable)
+        if value:
+            credentials[argument] = value
     client = boto3.client(
         "s3",
+        **credentials,
         endpoint_url=endpoint or None,
         region_name=region,
         config=Config(

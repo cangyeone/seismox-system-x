@@ -103,3 +103,21 @@ CREATE INDEX IF NOT EXISTS admin_user_session_owner ON admin_user_sessions(user_
 CREATE INDEX IF NOT EXISTS admin_user_session_expiry ON admin_user_sessions(expires);
 CREATE TABLE IF NOT EXISTS admin_setup (
  id INTEGER PRIMARY KEY CHECK(id=1), token_hash TEXT NOT NULL, expires REAL NOT NULL);
+
+CREATE TABLE IF NOT EXISTS stream_domains (
+ kind TEXT PRIMARY KEY, partitions INTEGER NOT NULL, storage_identity TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stream_nodes (
+ kind TEXT NOT NULL, owner TEXT NOT NULL, session TEXT NOT NULL, weight REAL NOT NULL,
+ expires_at REAL NOT NULL, report TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(kind,owner));
+CREATE INDEX IF NOT EXISTS stream_node_expiry ON stream_nodes(kind,expires_at);
+CREATE TABLE IF NOT EXISTS stream_leases (
+ kind TEXT NOT NULL, partition_id INTEGER NOT NULL, owner TEXT NOT NULL, token TEXT NOT NULL,
+ expires_at REAL NOT NULL, PRIMARY KEY(kind,partition_id));
+CREATE INDEX IF NOT EXISTS stream_lease_expiry ON stream_leases(kind,expires_at);
+CREATE TABLE IF NOT EXISTS stream_checkpoints (
+ station_id TEXT PRIMARY KEY, contract TEXT NOT NULL, checkpoint TEXT NOT NULL,
+ watermark REAL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS association_cursors (
+ group_id TEXT PRIMARY KEY, end_time REAL NOT NULL, updated_at REAL NOT NULL,
+ retry_after REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, error TEXT);
+CREATE INDEX IF NOT EXISTS realtime_station_time ON realtime_picks(station_id,time);

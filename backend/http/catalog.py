@@ -101,8 +101,18 @@ def overview():
     ]
     return {
         "platform_name": settings.platform_name,
-        "edge": public_status(state("edge")),
-        "npu": public_status(state("npu")),
+        "edge": public_status(
+            state(
+                "edge:" + settings.node_id
+                if settings.stream_cluster_enabled
+                else "edge"
+            )
+        ),
+        "npu": public_status(
+            state(
+                "npu:" + settings.node_id if settings.stream_cluster_enabled else "npu"
+            )
+        ),
         "stations": len(stations),
         "enabled": sum(s["enabled"] for s in stations),
         "online": sum(s["status"] == "online" for s in stations),
@@ -374,17 +384,28 @@ def edge_status():
     disk = shutil.disk_usage(settings.data_dir)
     from ..runtime_settings import snapshot
 
+    from ..edge.cluster_status import snapshot as cluster_snapshot
+
     picking = snapshot()["config"]["picking"]
     return {
         "platform_name": settings.platform_name,
         "enabled": settings.edge_enabled,
         "backend": settings.inference_backend,
-        "edge": state("edge"),
-        "association": state("edge-association"),
-        "npu": state("npu"),
+        "cluster": cluster_snapshot(),
+        "edge": state(
+            "edge:" + settings.node_id if settings.stream_cluster_enabled else "edge"
+        ),
+        "association": state(
+            "edge-association:" + settings.node_id
+            if settings.stream_cluster_enabled
+            else "edge-association"
+        ),
+        "npu": state(
+            "npu:" + settings.node_id if settings.stream_cluster_enabled else "npu"
+        ),
         "llm": state("llm"),
         "benchmark": state("edge-benchmark"),
-        "max_stations": settings.edge_max_stations,
+        "max_stations": settings.stream_station_capacity or settings.edge_max_stations,
         "interval_seconds": settings.edge_interval_seconds,
         "window_seconds": settings.edge_window_seconds,
         "disk_free_gb": round(disk.free / 1024**3, 2),

@@ -1,6 +1,6 @@
 # API 开发手册
 
-本手册对应 3.4.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
+本手册对应 3.5.0。完整 HTTP 操作见 [自动生成的接口索引](API接口索引.md)，请求 JSON Schema、参数范围与鉴权描述见 [OpenAPI 3.1 文件](openapi.json)。登录后台后可访问 `/api/admin/docs` 和 `/api/admin/openapi.json`。JSON 文件可导入支持 OpenAPI 的客户端；目前动态返回结构主要通过操作说明和本手册记录，尚未给每种返回体增加强制 `response_model`，不能把 `{}` 响应 schema 理解为只返回空对象。
 
 ## 入口与边界
 
@@ -146,3 +146,7 @@ PostgreSQL、采集存储、三类 JetStream 消息、事务提交与 ACK 顺序
 ## 连续滑窗拾取（3.3）
 
 后台配置新增 `picking` 分组，支持固定窗口、步长、批量、差分、目标采样率/原始采样模式。采样时钟、检查点、固定水位、独立关联进程和 `/api/edge/status` 增量字段详见 [连续滑窗与批量拾取](连续滑窗与批量拾取.md)。
+
+## 3.5 实时计算集群
+
+`GET /api/edge/status.cluster` 与 `GET /api/admin/pipeline.stream_cluster` 返回同一脱敏集群结构，字段见接口索引。`nodes.report` 包括 assigned_stations、active_stations、over_capacity、backlog_windows、error_stations、windows、cycle_seconds 等最近周期计数；不是累积计数。离线节点保留最近记录供诊断，不能把旧计数当成当前吞吐。分片租约和共享拾取进度的事务接口见 `backend/edge/leases.py`、`checkpoints.py`；关联时间片契约见 `association_plan.py`。部署前提与切换顺序见 [多机部署说明](多机拾取与关联部署.md)。

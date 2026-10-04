@@ -51,3 +51,34 @@ tests:
       - eval_time: 3m
         alertname: DiskLow
         exp_alerts: []
+  - interval: 15s
+    input_series:
+      - series: 'seismicx_stream_unassigned_partitions{role="picking"}'
+        values: '8x28'
+      - series: 'seismicx_stream_over_capacity{node="fixture"}'
+        values: '4x28'
+      - series: 'seismicx_stream_error_stations{node="fixture"}'
+        values: '2x28'
+      - series: 'seismicx_association_retrying_groups'
+        values: '1x28'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: StreamingPartitionsUnassigned
+        exp_alerts:
+          - exp_labels: {role: picking, severity: critical}
+            exp_annotations: {summary: '实时拾取或关联分片超过接管期限仍无人处理'}
+      - eval_time: 6m
+        alertname: StreamingNodeOverCapacity
+        exp_alerts:
+          - exp_labels: {node: fixture, severity: warning}
+            exp_annotations: {summary: '拾取节点超过单轮台站容量，正在轮转追赶；增加节点或调整权重'}
+      - eval_time: 6m
+        alertname: StreamingInputOrModelFailure
+        exp_alerts:
+          - exp_labels: {node: fixture, severity: warning}
+            exp_annotations: {summary: '实时拾取持续读数或推理失败，检查该节点的对象存储和模型'}
+      - eval_time: 6m
+        alertname: AssociationSliceRetrying
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: '关联时间片持续重试，检查共享证据存储、采样缺口与任务队列'}

@@ -37,7 +37,9 @@ def pick_files(paths, requested, args):
         elif settings.inference_backend in {"mps", "torch-cpu"}:
             from .torch_engine import TorchEngine
 
-            _engine = TorchEngine("mps" if settings.inference_backend == "mps" else "cpu")
+            _engine = TorchEngine(
+                "mps" if settings.inference_backend == "mps" else "cpu"
+            )
         else:
             raise RuntimeError("Unsupported continuous picking backend")
     started = time.perf_counter()

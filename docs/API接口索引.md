@@ -28,7 +28,7 @@
 
 模块 `api` · 权限 `admin` · 操作 `pipeline_status_api_admin_pipeline_get`
 
-管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；不返回连接地址、凭证或本机路径。
+管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；stream_cluster 包含计算节点、分片租约覆盖数、共享进度和关联重试摘要，不返回连接地址、凭证或本机路径。
 
 
 ## POST `/api/analysis`
@@ -182,7 +182,7 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 
 模块 `api` · 权限 `admin` · 操作 `edge_status_api_edge_status_get`
 
-管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热/等待三分量台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。
+管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热/等待三分量台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。cluster 返回 multi_node,lease_seconds,domains（kind/partitions/owned_partitions/unassigned_partitions）,nodes（kind/node/live/lease_remaining_seconds/owned_partitions/report）,checkpoint_stations,oldest_fixed_time,association_retrying_groups,database_time；不返回租约令牌和私密地址。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。
 
 
 ## GET `/api/events`

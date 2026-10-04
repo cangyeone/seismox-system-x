@@ -48,7 +48,10 @@ def snapshot():
             names.append(optional)
     for name in names:
         lease = read(name)
-        value = state("collector-storage" if name == "storage" else name) or {}
+        key = "collector-storage" if name == "storage" else name
+        if settings.stream_cluster_enabled and name in {"edge", "edge-association"}:
+            key += ":" + settings.node_id
+        value = state(key) or {}
         try:
             age = max(0, time.monotonic() - lease["monotonic"]) if lease else None
         except (KeyError, TypeError):

@@ -43,6 +43,11 @@ OPTIONAL_TABLES = (
     "admin_users",
     "admin_user_sessions",
     "admin_setup",
+    "stream_domains",
+    "stream_nodes",
+    "stream_leases",
+    "stream_checkpoints",
+    "association_cursors",
 )
 
 
@@ -102,6 +107,8 @@ def migrate(source):
     with connect() as new:
         new.execute("DELETE FROM admin_user_sessions")
         new.execute("DELETE FROM admin_setup")
+        new.execute("DELETE FROM stream_nodes")
+        new.execute("DELETE FROM stream_leases")
     return {
         "ok": True,
         "tables": report,

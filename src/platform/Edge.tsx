@@ -2,6 +2,31 @@ import { useEffect, useState } from "react";
 import { Cpu, Activity, Radio, Layers } from "lucide-react";
 import { api, time, value } from "./api";
 interface EdgeState {
+  cluster?: {
+    multi_node: boolean;
+    lease_seconds: number;
+    checkpoint_stations: number;
+    association_retrying_groups: number;
+    domains: {
+      kind: string;
+      partitions: number;
+      owned_partitions: number;
+      unassigned_partitions: number;
+    }[];
+    nodes: {
+      kind: string;
+      node: string;
+      live: boolean;
+      owned_partitions: number;
+      report: {
+        assigned_stations?: number;
+        active_stations?: number;
+        over_capacity?: number;
+        backlog_windows?: number;
+        error_stations?: number;
+      };
+    }[];
+  };
   platform_name: string;
   enabled: boolean;
   backend: string;
@@ -9,8 +34,20 @@ interface EdgeState {
   interval_seconds: number;
   window_seconds: number;
   disk_free_gb: number;
-  picking?: {window_samples: number; step_samples: number; overlap_samples: number; sampling_mode: string; sample_rate_hz: number; use_diff: boolean; batch_size: number;};
-  association?: {jobs: number; error?: string; errors?: {station: string; error: string}[]};
+  picking?: {
+    window_samples: number;
+    step_samples: number;
+    overlap_samples: number;
+    sampling_mode: string;
+    sample_rate_hz: number;
+    use_diff: boolean;
+    batch_size: number;
+  };
+  association?: {
+    jobs: number;
+    error?: string;
+    errors?: { station: string; error: string }[];
+  };
   edge?: {
     active_stations?: number;
     interval_seconds?: number;
@@ -86,20 +123,21 @@ export default function EdgePage() {
       <div className="page-heading">
         <div>
           <h1>边缘推理</h1>
-          <p>{npu?.backend || state?.backend || "推理服务"} · 连续三分量处理 · 区域关联与定位</p>
+          <p>
+            {npu?.backend || state?.backend || "推理服务"} · 连续三分量处理 ·
+            区域关联与定位
+          </p>
         </div>
         <span className="badge reviewed">{state?.backend || "加载中"}</span>
       </div>
       {error && <div className="alert error-text">{error}</div>}
       {!state?.enabled && (
-        <div className="alert">
-          此部署尚未启用连续处理；手动编目仍可使用。
-        </div>
+        <div className="alert">此部署尚未启用连续处理；手动编目仍可使用。</div>
       )}
       <div className="metrics">
         <div>
           <span>
-            <Radio size={15} /> 已预热台站
+            <Radio size={15} /> 本节点已预热台站
           </span>
           <b>
             {edge?.active_stations ?? edge?.processed_stations ?? "—"}
@@ -130,38 +168,138 @@ export default function EdgePage() {
           </span>
           <b>
             {value(edge?.cycle_seconds, 1)}
-            <small>/ {edge?.interval_seconds ?? state?.interval_seconds ?? 60} s</small>
+            <small>
+              / {edge?.interval_seconds ?? state?.interval_seconds ?? 60} s
+            </small>
           </b>
         </div>
       </div>
+      <section className="panel">
+        <div className="panel-head">
+          <h3>计算节点与分片</h3>
+          <span>
+            {state?.cluster?.multi_node
+              ? "多机协作"
+              : "单机运行 · 已具备集群接口"}
+          </span>
+        </div>
+        <p className="admin-description">
+          台站按稳定分片分配；失效节点的租约到期后由存活节点接管。当前租约{" "}
+          {state?.cluster?.lease_seconds ?? 60} 秒，共享进度覆盖{" "}
+          {state?.cluster?.checkpoint_stations ?? 0}{" "}
+          台。关联时间片重叠执行，计算任务由共享队列分发到 worker。
+        </p>
+        {state?.cluster?.domains.map((d) => (
+          <p className="admin-description" key={d.kind}>
+            {d.kind === "picking" ? "拾取" : "关联调度"}：{d.owned_partitions} /{" "}
+            {d.partitions} 个分片已接管
+            {d.unassigned_partitions > 0
+              ? ` · ${d.unassigned_partitions} 个等待接管`
+              : ""}
+          </p>
+        ))}
+        {!!state?.cluster?.association_retrying_groups && (
+          <p className="alert error-text">
+            {state.cluster.association_retrying_groups}{" "}
+            个关联区域正在重试，进度不会越过失败时间片。
+          </p>
+        )}
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>节点</th>
+                <th>职责</th>
+                <th>状态</th>
+                <th>分片</th>
+                <th>分配 / 已预热台站</th>
+                <th>积压窗口</th>
+                <th>容量 / 错误</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state?.cluster?.nodes.map((n) => (
+                <tr key={`${n.kind}:${n.node}`}>
+                  <td className="mono">{n.node}</td>
+                  <td>{n.kind === "picking" ? "拾取" : "关联调度"}</td>
+                  <td>
+                    {n.live
+                      ? n.kind === "association" && !n.owned_partitions
+                        ? "待命"
+                        : "在线"
+                      : "离线"}
+                  </td>
+                  <td>{n.owned_partitions}</td>
+                  <td>
+                    {n.report.assigned_stations ?? "—"} /{" "}
+                    {n.report.active_stations ?? "—"}
+                  </td>
+                  <td>{n.report.backlog_windows ?? "—"}</td>
+                  <td>
+                    {n.live
+                      ? `${n.report.over_capacity ? `超出 ${n.report.over_capacity} 台` : "正常"} · ${n.report.error_stations ?? 0} 项错误`
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!state?.cluster?.nodes.length && (
+          <p className="inline-empty">
+            等待拾取节点注册；新增机器须连接相同的 PostgreSQL 和共享对象存储。
+          </p>
+        )}
+      </section>
       <div className="settings-grid">
         <section className="panel">
           <div className="panel-head">
-            <h3>连续处理状态</h3>
+            <h3>本节点连续处理状态</h3>
           </div>
           <dl>
             <dt>最新周期 UTC</dt>
             <dd>{time(edge?.heartbeat)}</dd>
             <dt>输入窗长 / 新增步长</dt>
-            <dd>{state?.picking?.window_samples ?? 10240} / {state?.picking?.step_samples ?? 1024} 点 · 重叠 {state?.picking?.overlap_samples ?? 9216} 点</dd>
+            <dd>
+              {state?.picking?.window_samples ?? 10240} /{" "}
+              {state?.picking?.step_samples ?? 1024} 点 · 重叠{" "}
+              {state?.picking?.overlap_samples ?? 9216} 点
+            </dd>
             <dt>采样模式 / 实际频率</dt>
-            <dd>{state?.picking?.sampling_mode === "native" ? "原始采样，不重采样" : `重采样至 ${state?.picking?.sample_rate_hz ?? 100} Hz`} · {edge?.sample_rates_hz?.join(" / ") || "等待采样"} Hz</dd>
+            <dd>
+              {state?.picking?.sampling_mode === "native"
+                ? "原始采样，不重采样"
+                : `重采样至 ${state?.picking?.sample_rate_hz ?? 100} Hz`}{" "}
+              · {edge?.sample_rates_hz?.join(" / ") || "等待采样"} Hz
+            </dd>
             <dt>本轮窗口 / 待固定震相</dt>
-            <dd>{edge?.windows ?? 0} / {edge?.pending_picks ?? 0}</dd>
+            <dd>
+              {edge?.windows ?? 0} / {edge?.pending_picks ?? 0}
+            </dd>
             <dt>预热台站 / 采样缓存</dt>
-            <dd>{edge?.warmup_stations ?? 0} 台 / {value((edge?.buffer_bytes ?? 0) / 1024 ** 2, 1)} MiB</dd>
+            <dd>
+              {edge?.warmup_stations ?? 0} 台 /{" "}
+              {value((edge?.buffer_bytes ?? 0) / 1024 ** 2, 1)} MiB
+            </dd>
             <dt>等待三分量到齐</dt>
             <dd>{edge?.waiting_stations ?? 0} 台 · 保留缓存与重叠候选</dd>
             <dt>关联时间窗</dt>
             <dd>{state?.window_seconds} 秒 · 仅使用已固定震相</dd>
             <dt>本轮固定震相 / 最近关联任务</dt>
             <dd>
-              {edge?.picks ?? 0} / {state?.association?.jobs ?? edge?.association_jobs ?? 0}
+              {edge?.picks ?? 0} /{" "}
+              {state?.association?.jobs ?? edge?.association_jobs ?? 0}
             </dd>
             <dt>采样延迟 中位 / P95</dt>
-            <dd>{value(edge?.input_lag_median_seconds, 1)} / {value(edge?.input_lag_p95_seconds, 1)} 秒</dd>
+            <dd>
+              {value(edge?.input_lag_median_seconds, 1)} /{" "}
+              {value(edge?.input_lag_p95_seconds, 1)} 秒
+            </dd>
             <dt>超时或无采样</dt>
-            <dd>{edge?.stale_stations ?? 0} 台 · 阈值 {edge?.max_input_lag_seconds ?? 180} 秒</dd>
+            <dd>
+              {edge?.stale_stations ?? 0} 台 · 阈值{" "}
+              {edge?.max_input_lag_seconds ?? 180} 秒
+            </dd>
             <dt>计算进度</dt>
             <dd>
               {edge?.lagging
@@ -180,8 +318,14 @@ export default function EdgePage() {
             <dd>{state?.disk_free_gb} GB</dd>
           </dl>
           {edge?.error && <p className="error-text">{edge.error}</p>}
-          {state?.association?.error && <p className="error-text">关联：{state.association.error}</p>}
-          {state?.association?.errors?.map((e) => <p className="error-text" key={e.station}>关联 {e.station}：{e.error}</p>)}
+          {state?.association?.error && (
+            <p className="error-text">关联：{state.association.error}</p>
+          )}
+          {state?.association?.errors?.map((e) => (
+            <p className="error-text" key={e.station}>
+              关联 {e.station}：{e.error}
+            </p>
+          ))}
         </section>
         <section className="panel">
           <div className="panel-head">
@@ -189,9 +333,15 @@ export default function EdgePage() {
           </div>
           <dl>
             <dt>震相模型</dt>
-            <dd>PNSN v3 · {npu?.backend || state?.backend} · Pg / Sg / Pn / Sn</dd>
+            <dd>
+              PNSN v3 · {npu?.backend || state?.backend} · Pg / Sg / Pn / Sn
+            </dd>
             <dt>每批输入</dt>
-            <dd>{state?.picking?.batch_size ?? 16} × 3 × {state?.picking?.window_samples ?? 10240} · {state?.picking?.use_diff ? "原始 + 差分" : "原始分支"}</dd>
+            <dd>
+              {state?.picking?.batch_size ?? 16} × 3 ×{" "}
+              {state?.picking?.window_samples ?? 10240} ·{" "}
+              {state?.picking?.use_diff ? "原始 + 差分" : "原始分支"}
+            </dd>
             <dt>当前配置容量</dt>
             <dd>{state?.max_stations} 台（受数据完整性影响）</dd>
             <dt>计算基准</dt>
@@ -215,7 +365,9 @@ export default function EdgePage() {
       <section className="panel">
         <div className="panel-head">
           <h3>实时震相</h3>
-          <span className="muted">已退出重叠区 · 概率择优后固定 · 最近50条</span>
+          <span className="muted">
+            已退出重叠区 · 概率择优后固定 · 最近50条
+          </span>
         </div>
         <div className="table-scroll">
           <table>

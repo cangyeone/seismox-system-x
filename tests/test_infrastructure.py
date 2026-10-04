@@ -453,3 +453,10 @@ def test_postgres_accounts_concurrency(database):
     from test_accounts import race_invariants
 
     race_invariants()
+
+
+def test_postgres_streaming_takeover_fences_old_nodes(database):
+    from test_stream_cluster import ownership_invariants, takeover_checkpoint_invariants
+
+    ownership_invariants()
+    takeover_checkpoint_invariants()

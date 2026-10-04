@@ -10,22 +10,23 @@ import time
 import numpy as np
 from ..config import settings
 from ..db import connect, rows, state, now
+from . import checkpoints
+from .leases import partition, fence
 from ..algorithm_contract import MODEL_SHA256
 from .sliding import SlidingStation, WindowSpec, PHASES
 from .stream_input import read_samples, source_clock, text_time, WaitingForSamples
 
 
 class StreamingWorker:
-    def __init__(self):
+    def __init__(self, leases=None):
+        self.leases = leases
+        self.rotation = 0
         self.stations = {}
         self.engine = None
         self.engine_key = None
         self.configuration_key = None
         self.last_cleanup = 0.0
         self.clock = time.time
-
-    def checkpoint_key(self, sid):
-        return f"picking:v1:{settings.node_id}:{sid}"
 
     def station(self, station, config):
         sid = station["id"]
@@ -49,7 +50,7 @@ class StreamingWorker:
             "model": MODEL_SHA256,
             "version": 2,
         }
-        saved = state(self.checkpoint_key(sid))
+        saved = checkpoints.read(sid)
         checkpoint = (
             saved.get("checkpoint")
             if saved and saved.get("contract") == contract
@@ -102,6 +103,8 @@ class StreamingWorker:
     def commit(self, entries, confirmed):
         count = 0
         with connect(timeout=10) as con:
+            if self.leases:
+                fence(con, "picking", {e["partition"]: e["lease"] for e in entries})
             for entry, picks in zip(entries, confirmed):
                 station, buffer = entry["station"], entry["buffer"]
                 spec, sid = buffer.spec, station["id"]
@@ -128,22 +131,22 @@ class StreamingWorker:
                         (key, sid, PHASES[phase], stamp, score, run, now()),
                     )
                     count += 1
-                con.execute(
-                    "INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                    (
-                        self.checkpoint_key(sid),
-                        json.dumps(
-                            {
-                                "contract": entry["contract"],
-                                "checkpoint": buffer.checkpoint(),
-                                "updated_at": now(),
-                            }
-                        ),
-                    ),
+                watermark = buffer.watermark
+                checkpoints.save(
+                    con,
+                    sid,
+                    entry["contract"],
+                    buffer.checkpoint(),
+                    None
+                    if watermark is None
+                    else watermark / spec.sample_rate + spec.time_offset,
                 )
         return count
 
     def tick(self, configuration):
+        checkpoints.migrate()
+        if self.leases:
+            self.leases.touch()
         config = configuration["config"]["picking"]
         key = json.dumps(config, sort_keys=True)
         if self.configuration_key != key:
@@ -158,12 +161,31 @@ class StreamingWorker:
         )
         subscriptions = rows("SELECT id,last_sample FROM stations WHERE enabled=1")
         stations = rows(
-            "SELECT * FROM stations WHERE enabled=1 AND last_sample>=? ORDER BY id LIMIT ?",
-            (cutoff, settings.edge_max_stations),
+            "SELECT * FROM stations WHERE enabled=1 AND last_sample>=? ORDER BY id",
+            (cutoff,),
         )
+        online_total = len(stations)
+        claims = self.leases.snapshot() if self.leases else None
+        if claims is not None:
+            stations = [
+                s for s in stations if partition(s["id"], self.leases.count) in claims
+            ]
+        assigned = len(stations)
+        capacity = settings.stream_station_capacity or settings.edge_max_stations
+        # Fair bounded rotations instead of permanently ignoring IDs after LIMIT.
+        if assigned > capacity:
+            offset = self.rotation % assigned
+            stations = (stations[offset:] + stations[:offset])[:capacity]
+            self.rotation = (offset + len(stations)) % assigned
         current = {s["id"] for s in stations}
         self.stations = {
-            sid: entry for sid, entry in self.stations.items() if sid in current
+            sid: entry
+            for sid, entry in self.stations.items()
+            if sid in current
+            and (
+                claims is None
+                or entry.get("lease") == claims.get(partition(sid, self.leases.count))
+            )
         }
         lags = sorted(
             stamp
@@ -180,7 +202,11 @@ class StreamingWorker:
 
         def load_station(station):
             try:
-                return self.load(station, config, stamp), None, None
+                entry = self.load(station, config, stamp)
+                if claims is not None:
+                    p = partition(station["id"], self.leases.count)
+                    entry.update(partition=p, lease=claims[p])
+                return entry, None, None
             except WaitingForSamples as exc:
                 # E/N/Z packets arrive independently. Keep overlap probabilities
                 # and accepted raw history while the missing component catches up.
@@ -240,6 +266,8 @@ class StreamingWorker:
                         e["buffer"].accept(values) for e, values in zip(batch, output)
                     ]
                     fixed += self.commit(batch, confirmed)
+                    if self.leases:
+                        self.leases.touch()
                     windows += len(batch)
                     processed.update(e["station"]["id"] for e in batch)
                 except Exception as exc:
@@ -269,7 +297,10 @@ class StreamingWorker:
             "subscribed": len(subscriptions),
             "processed_stations": len(processed),
             "active_stations": len(active),
-            "online_seen": len(stations),
+            "online_seen": online_total,
+            "assigned_stations": assigned,
+            "owned_partitions": len(claims) if claims is not None else None,
+            "over_capacity": max(0, assigned - capacity),
             "stale_stations": len(subscriptions)
             - sum(
                 1
@@ -305,6 +336,7 @@ class StreamingWorker:
             "use_diff": config["use_diff"],
             "interval_seconds": config["poll_seconds"],
             "configuration_revision": configuration["revision"],
+            "error_stations": len(errors),
             "errors": errors[:12],
             "association_jobs": 0,
             "cycle_seconds": time.perf_counter() - started,
@@ -326,7 +358,7 @@ class StreamingWorker:
         report["lagging"] = backlog > 0
         if self.engine:
             state(
-                "npu",
+                "npu:" + settings.node_id if settings.stream_cluster_enabled else "npu",
                 {
                     "heartbeat": now(),
                     "batch_size": self.engine.batch,
@@ -340,4 +372,6 @@ class StreamingWorker:
                     "model_sha256": MODEL_SHA256,
                 },
             )
+        if self.leases:
+            self.leases.touch(report)
         return report

@@ -222,7 +222,7 @@ def test_rate_conversion_is_explicit_and_gaps_are_never_filled(isolated, monkeyp
 
 def test_commit_is_idempotent_and_checkpoint_survives_restart(isolated):
     from backend.edge.stream_worker import StreamingWorker
-    from backend.db import rows, state
+    from backend.db import rows
 
     w = StreamingWorker()
     s = SlidingStation(WindowSpec(1024, 256, 20, sample_rate=40))
@@ -238,7 +238,9 @@ def test_commit_is_idempotent_and_checkpoint_survives_restart(isolated):
     found = rows("SELECT * FROM realtime_picks")
     assert found[0]["time"] == text_time(100100, 40)
     assert "40Hz" in found[0]["run"]
-    saved = state(w.checkpoint_key("XX.ONE."))
+    from backend.edge.checkpoints import read
+
+    saved = read("XX.ONE.")
     assert saved["checkpoint"]["next_start"] == 100256
 
 
@@ -335,7 +337,7 @@ def test_expired_raw_cursor_resumes_at_next_archived_segment(isolated, monkeypat
 def test_pick_and_checkpoint_rollback_together(isolated, monkeypatch):
     from contextlib import contextmanager
     from backend.edge import stream_worker as module
-    from backend.db import connect, rows, state
+    from backend.db import connect, rows
 
     s = SlidingStation(WindowSpec(1024, 256, 20))
     s.append(0, np.ones((1024, 3)))
@@ -357,7 +359,9 @@ def test_pick_and_checkpoint_rollback_together(isolated, monkeypatch):
     with pytest.raises(RuntimeError, match="commit failure"):
         w.commit([entry], [picks])
     assert not rows("SELECT * FROM realtime_picks")
-    assert state(w.checkpoint_key("XX.ONE.")) is None
+    from backend.edge.checkpoints import read
+
+    assert read("XX.ONE.") is None
 
 
 def test_association_process_restores_native_checkpoint_without_inference(
@@ -396,7 +400,7 @@ def test_association_process_restores_native_checkpoint_without_inference(
     assert len(active) == 1
     assert active[0]["buffer"].spec.sample_rate == 40
     assert active[0]["buffer"].watermark == s.watermark
-    assert active[0]["buffer"].buffer.size == 0
+    assert not hasattr(active[0]["buffer"], "buffer")  # metadata only, no probability/ring copy
 
 
 def test_native_retention_survives_independent_storage_process(isolated, monkeypatch):

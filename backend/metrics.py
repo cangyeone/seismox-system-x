@@ -134,8 +134,38 @@ def metrics():
                     (stamp,),
                 ).fetchone()[0],
             )
+            from .edge.cluster_status import snapshot as cluster_snapshot
+
+            cluster = cluster_snapshot()
+            for domain in cluster["domains"]:
+                gauge(
+                    "stream_unassigned_partitions",
+                    domain["unassigned_partitions"] if settings.edge_enabled else 0,
+                    {"role": domain["kind"]},
+                )
+            for node in cluster["nodes"]:
+                labels = {"role": node["kind"], "node": node["node"]}
+                gauge("stream_node_live", int(node["live"]), labels)
+                gauge("stream_owned_partitions", node["owned_partitions"], labels)
+                for metric in (
+                    "over_capacity",
+                    "backlog_windows",
+                    "active_stations",
+                    "error_stations",
+                ):
+                    gauge(
+                        "stream_" + metric,
+                        node["report"].get(metric, 0) if node["live"] else 0,
+                        labels,
+                    )
+            gauge("association_retrying_groups", cluster["association_retrying_groups"])
             row = con.execute(
-                "SELECT value FROM state WHERE key=?", ("edge",)
+                "SELECT value FROM state WHERE key=?",
+                (
+                    "edge:" + settings.node_id
+                    if settings.stream_cluster_enabled
+                    else "edge",
+                ),
             ).fetchone()
             edge = json.loads(row[0]) if row else {}
             for name, key in [

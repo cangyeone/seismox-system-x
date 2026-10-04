@@ -54,6 +54,43 @@ def stream(start, duration=10, channel="BHZ"):
     )
 
 
+def test_s3_credentials_use_one_source_without_mixing_secrets(isolated, monkeypatch):
+    boto3 = pytest.importorskip("boto3")
+    from backend.adapters.object_store import _s3_store
+
+    for name in (
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "AWS_PROFILE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    local = isolated / "credentials.env"
+    local.write_text(
+        "AWS_ACCESS_KEY_ID=fixture-local\nAWS_SECRET_ACCESS_KEY=fixture-secret\n"
+    )
+    monkeypatch.setitem(settings.model_config, "env_file", str(local))
+    calls = []
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: calls.append(kwargs))
+    _s3_store.cache_clear()
+    try:
+        _s3_store("http://fixture.invalid", "us-east-1", "evidence")
+        assert calls[-1]["aws_access_key_id"] == "fixture-local"
+        assert calls[-1]["aws_secret_access_key"] == "fixture-secret"
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "fixture-environment")
+        _s3_store.cache_clear()
+        _s3_store("http://fixture.invalid", "us-east-1", "evidence")
+        assert calls[-1]["aws_access_key_id"] == "fixture-environment"
+        assert "aws_secret_access_key" not in calls[-1]
+        monkeypatch.delenv("AWS_ACCESS_KEY_ID")
+        monkeypatch.setenv("AWS_PROFILE", "fixture-profile")
+        _s3_store.cache_clear()
+        _s3_store("http://fixture.invalid", "us-east-1", "evidence")
+        assert not any(k.startswith("aws_") for k in calls[-1])
+    finally:
+        _s3_store.cache_clear()
+
+
 def observe_gap():
     from backend import capture_store
     from backend.capture_gaps import observe, plan
