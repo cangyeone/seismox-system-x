@@ -1,0 +1,48 @@
+"""Exclusive process ownership, observable heartbeats and graceful async shutdown."""
+
+import asyncio
+import fcntl
+import os
+import signal
+from contextlib import contextmanager
+from .config import settings
+from .db import state, now
+
+
+@contextmanager
+def service_lock(name):
+    with (settings.data_dir / (name + ".lock")).open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"{name} 已有运行实例，拒绝重复启动") from None
+        yield
+
+
+async def supervise(name, tasks):
+    loop = asyncio.get_running_loop()
+    stop = asyncio.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+
+    async def heartbeat():
+        while True:
+            state(name, {"heartbeat": now(), "pid": os.getpid()})
+            await asyncio.sleep(5)
+
+    tasks = [*tasks, asyncio.create_task(heartbeat())]
+    stopping = asyncio.create_task(stop.wait())
+    try:
+        done, _ = await asyncio.wait(
+            [*tasks, stopping], return_when=asyncio.FIRST_COMPLETED
+        )
+        if stopping not in done:
+            for task in done:
+                task.result()
+            raise RuntimeError(f"{name} 后台任务提前退出")
+    finally:
+        for task in [*tasks, stopping]:
+            task.cancel()
+        await asyncio.gather(*tasks, stopping, return_exceptions=True)
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.remove_signal_handler(sig)

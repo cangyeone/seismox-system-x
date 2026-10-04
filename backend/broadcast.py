@@ -7,7 +7,9 @@ import time
 from datetime import datetime, timedelta, timezone
 import httpx
 from .config import settings
-from .db import rows, one, connect, now
+from .db import rows, connect, now
+from .presentation_store import cached, save
+from .task_queue import DurableQueue
 from .broadcast_feeds import distance
 from .broadcast_context import research, messages_for, decode_brief, ground_science
 from .analysis import complete
@@ -56,20 +58,6 @@ def brief_key(event, profile):
         :16
     ]
     return "brief-v4:" + stamp + ":" + fingerprint(event)
-
-
-def cached(key):
-    item = one("SELECT payload FROM broadcast_cache WHERE cache_key=?", (key,))
-    return json.loads(item["payload"]) if item else None
-
-
-def save(key, payload):
-    with connect() as db:
-        db.execute(
-            "INSERT OR REPLACE INTO broadcast_cache VALUES (?,?,?)",
-            (key, json.dumps(payload, ensure_ascii=False), now()),
-        )
-    return payload
 
 
 def wave_bundle(event):
@@ -138,10 +126,8 @@ def wave_bundle(event):
 
 class BroadcastService:
     def __init__(self):
-        self.ai_queue = asyncio.Queue(maxsize=8)
-        self.wave_queue = asyncio.Queue(maxsize=6)
-        self.ai_pending = set()
-        self.wave_pending = set()
+        self.ai_queue = DurableQueue("briefs", maxsize=8)
+        self.wave_queue = DurableQueue("waves", maxsize=6)
         self.last_ai = 0.0
         self.tasks = []
 
@@ -160,7 +146,7 @@ class BroadcastService:
         profile = model_profile()
         provider = profile["provider"]
         if provider == "local" and settings.broadcast_relay_url:
-            # Local workstation reuses the box's grounded brief and shared NPU lock.
+            # Optional compatible relay; each deployment owns its local queue.
             try:
                 async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
                     result = await client.request(
@@ -175,12 +161,12 @@ class BroadcastService:
             except Exception:
                 return {
                     "status": "unavailable",
-                    "error": "开发板本地模型服务暂不可达；保留目录事实",
+                    "error": "模型转发服务暂不可达；保留目录事实",
                     "provider": provider,
                 }
         key = brief_key(event, profile)
         result = cached(key)
-        if key in self.ai_pending:
+        if self.ai_queue.pending(key):
             return result or {"status": "queued", "provider": provider}
         retry = not result or (
             result.get("status") == "unavailable"
@@ -189,7 +175,6 @@ class BroadcastService:
         if prepare and retry:
             try:
                 self.ai_queue.put_nowait((key, dict(event), profile))
-                self.ai_pending.add(key)
                 return result or {"status": "queued", "provider": provider}
             except asyncio.QueueFull:
                 return {
@@ -197,7 +182,7 @@ class BroadcastService:
                     "error": "解读队列已满，稍后重试",
                     "provider": provider,
                 }
-        # A process restart may leave a building status in the persistent cache.
+        # Older deployments may have a building cache entry without a durable task.
         if prepare and result and result.get("status") == "building":
             with connect() as db:
                 db.execute("DELETE FROM broadcast_cache WHERE cache_key=?", (key,))
@@ -208,10 +193,9 @@ class BroadcastService:
         key = "wave:" + fingerprint(event)
         result = cached(key)
         retry = not result or result.get("retry_at", 0) < time.time()
-        if prepare and retry and key not in self.wave_pending:
+        if prepare and retry and not self.wave_queue.pending(key):
             try:
                 self.wave_queue.put_nowait((key, dict(event)))
-                self.wave_pending.add(key)
             except asyncio.QueueFull:
                 return result or {
                     "status": "deferred",
@@ -219,7 +203,7 @@ class BroadcastService:
                     "errors": ["波形准备队列已满"],
                 }
         return result or {
-            "status": "queued" if key in self.wave_pending else "idle",
+            "status": "queued" if self.wave_queue.pending(key) else "idle",
             "waves": [],
             "errors": [],
         }
@@ -268,6 +252,7 @@ class BroadcastService:
                     },
                 )
             except asyncio.CancelledError:
+                self.ai_queue.release()
                 raise
             except Exception as exc:
                 save(
@@ -290,7 +275,6 @@ class BroadcastService:
 
                 state("broadcast:ai_error", {"type": type(exc).__name__, "at": now()})
             finally:
-                self.ai_pending.discard(key)
                 self.ai_queue.task_done()
 
     async def wave_worker(self):
@@ -300,6 +284,7 @@ class BroadcastService:
                 result = await asyncio.to_thread(wave_bundle, event)
                 save(key, result)
             except asyncio.CancelledError:
+                self.wave_queue.release()
                 raise
             except Exception:
                 save(
@@ -312,5 +297,4 @@ class BroadcastService:
                     },
                 )
             finally:
-                self.wave_pending.discard(key)
                 self.wave_queue.task_done()

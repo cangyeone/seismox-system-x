@@ -148,7 +148,7 @@ async def analyze(data):
 
 
 async def complete(messages, output, provider="local", *, allow_relay=True):
-    """One shared NPU lease for analysis and broadcast; cloud is explicit only."""
+    """One shared local inference lease for analysis and broadcast; cloud is explicit only."""
     cloud = provider == "cloud"
     if (
         not cloud
@@ -184,9 +184,9 @@ async def complete(messages, output, provider="local", *, allow_relay=True):
 
         lease = nullcontext()
         if settings.edge_enabled and not cloud:
-            from .edge.npu import npu_lease
+            from .compute import inference_lease
 
-            lease = npu_lease(timeout=60)
+            lease = inference_lease(timeout=60)
         with lease:
             if settings.edge_enabled and not cloud:
                 state("llm", {"busy": True, "model": model, "started_at": now()})

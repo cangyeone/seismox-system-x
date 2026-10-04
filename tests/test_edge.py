@@ -46,13 +46,13 @@ def test_suppression_boundary_and_phase_independence():
 
 
 def test_torch_engine_matches_pinned_dense_probabilities(tmp_path, monkeypatch):
-    import torch
     from backend.config import settings
     from backend.edge.torch_engine import TorchEngine
 
     model_path = settings.skill_dir / "assets/models/pnsn.v3.jit"
     if not model_path.exists():
         pytest.skip("Pinned model is installed by the deployment workflow")
+    torch = pytest.importorskip("torch")
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     engine = TorchEngine("cpu", batch=2)
     model = torch.jit.load(str(model_path), map_location="cpu").eval()

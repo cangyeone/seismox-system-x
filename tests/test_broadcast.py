@@ -192,6 +192,7 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
         lambda e: {"status": "unavailable", "waves": [], "errors": ["no real data"]},
     )
     with TestClient(app) as client:
+        client.portal.call(app.state.broadcast.start)
         assert client.get("/api/broadcast/events/missing/brief").status_code == 404
         assert (
             client.get("/api/broadcast/events/usgs:one/brief").json()["status"]
@@ -213,6 +214,8 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
         monkeypatch.setattr(settings, "api_token", "private-test")
         assert client.get("/api/broadcast/feed").status_code == 200
         assert client.post("/api/broadcast/events/usgs:one/brief").status_code == 200
+
+        client.portal.call(app.state.broadcast.stop)
 
     async def queues():
         service = BroadcastService()

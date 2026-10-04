@@ -97,6 +97,11 @@ def init_db():
         CREATE TABLE IF NOT EXISTS broadcast_cache (
           cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS broadcast_cache_time ON broadcast_cache(updated_at);
+        CREATE TABLE IF NOT EXISTS presentation_tasks (
+          task_key TEXT PRIMARY KEY, lane TEXT NOT NULL, payload TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'queued', token TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS presentation_queue ON presentation_tasks(lane,status,created_at);
         """)
 
 

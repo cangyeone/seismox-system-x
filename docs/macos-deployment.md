@@ -1,4 +1,6 @@
-# Mac mini 部署
+# Mac mini 部署记录
+
+首次安装和标准运维命令以 [运行与部署说明](运行与部署说明.md) 为准；本文保留硬件与迁移验证记录。
 
 当前架构：公共 SeedLink / FDSN → Mac mini 采集与 PNSN 拾取 → skill Python REAL / grid → SQLite 目录；目录和演播解读使用 Qwen3-4B-MLX-4bit。阿里云继续提供 HTTPS，FRP STCP 将请求转发到 Mac mini 的 5012。
 
@@ -66,12 +68,14 @@ PNSN 使用原始未滤波三分量，保持 skill 的滑窗、归一化和后�
 python deploy/macos/install_launch_agents.py --root "$HOME/SeismicX"
 ```
 
-脚本创建 `~/Library/LaunchAgents/org.seismicx.{api,worker,collector,edge,model,tunnel}.plist`，使用 `gui/<uid>` 用户域。服务异常退出后自动重启，并在该用户登录时启动。它不是无需登录即可运行的系统 LaunchDaemon；启用了 FileVault 的机器重启后仍需解锁并登录。
+脚本创建 `~/Library/LaunchAgents/org.seismicx.{api,worker,collector,edge,feeds,enrichment,model}.plist（可选 tunnel 单独安装）`，使用 `gui/<uid>` 用户域。服务异常退出后自动重启，并在该用户登录时启动。它不是无需登录即可运行的系统 LaunchDaemon；启用了 FileVault 的机器重启后仍需解锁并登录。
 
 - `api`：网页 / API，0.0.0.0:5012。
 - `collector`：8 路 SeedLink 采集。
 - `edge`：连续窗口检测与关联任务提交。
 - `worker`：关联、定位和人工提交任务。
+- `feeds`：参考目录和台站清单同步，不随 API 重启。
+- `enrichment`：消费持久化演播解读、波形卡片和目录报告队列。
 - `model`：MLX LM，**仅监听 127.0.0.1:8012**，关闭 Qwen thinking，限制并发和提示缓存。
 - `tunnel`：Homebrew `frpc`，专用 STCP 配置。
 
@@ -112,4 +116,10 @@ python deploy/macos/migrate_database.py /Users/YOUR_USER/SeismicX/runtime/seismi
 - 10 个真实台站：CPU 与 Metal 均检出 25 个震相，全部匹配，到时差 0，置信度最大差约 1e-6；Metal 预处理加推理约 3.16 s。
 - 固定 skill 的 Python REAL 关联与 grid 定位链通过。完整 skill smoke 含未安装的可选 GaMMA，当前生产链未使用该算法。
 - Qwen3-4B MLX 完成真实短请求和目录 Markdown 报告；示例报告实际 761 tokens，预算 2835 tokens。
-- 本次本地后端 67 项测试、前端 9 项逻辑测试及生产构建通过。桌面 / 手机渲染、登录、目录助手和演播另经浏览器验证。
+- 首次迁移时本地后端 67 项测试、前端 9 项逻辑测试及生产构建通过。桌面 / 手机渲染、登录、目录助手和演播另经浏览器验证。
+
+## 模块解耦更新
+
+API 只提交和读取后台资料任务；新增 feeds 与 enrichment 用户服务。队列去重、有界、持久化，模型不可用时保留目录和波形服务。新增 doctor、SQLite 快照脚本、可重复 Mac 安装入口和依赖锁。更新不涉及公网服务器配置，当前 Mac mini 的台站订阅、管理员、目录与模型配置保持原值。
+
+2026-10-04 解耦版本验收：在 Mac mini 独立目录新建应用及 MLX 虚拟环境，按安装入口执行固定算法安装、前端构建和 doctor；仅复用已下载的 Qwen 模型文件。79 项后端测试、9 项前端逻辑测试通过。独立进程实验验证 API 重启保留排队任务、模型接口不可用时统计可用、消费者强制退出后恢复任务并通过新 MLX 环境生成 Markdown 报告、已完成报告跨 API 重启复用。正式实例更新后 doctor 全部通过，198 台订阅继续采集，公开就绪接口 200，匿名运维接口 401。

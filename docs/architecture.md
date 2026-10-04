@@ -1,16 +1,29 @@
 # 架构与运维边界
 
-```text
-FDSN / SeedLink ── collector ── immutable miniSEED / 5-minute chunks
-                       │                   │
-                       └── station heartbeat + waveform index
-                                           │
-Browser ── FastAPI ── SQLite WAL queue ── separate worker
-                          │                 └── pinned catalog skill subprocess
-                          │                      scan/pick/REAL/grid/ML
-                          └── events + picks + audit + provenance
-Browser ── bounded aggregate statistics ── optional local/compatible LLM
+```mermaid
+flowchart LR
+  Sources[FDSN / SeedLink] --> Collector[collector]
+  Collector --> Waves[原始波形文件与索引]
+  Waves --> Edge[连续 PNSN / edge]
+  Edge --> Jobs[持久科学任务队列]
+  API[API / 权限 / 查询] --> Jobs
+  Jobs --> Worker[worker / skill REAL / grid / ML]
+  Worker --> Catalog[目录 / 震相 / 审计]
+  Feeds[feeds / USGS / CENC / 台站清单] --> Catalog
+  API --> Queue[持久资料队列 / 去重与容量限制]
+  Queue --> Enrichment[enrichment / 三个独立消费循环]
+  Enrichment --> Model[本地 MLX / 显式在线模型]
+  Enrichment --> Cache[资料与报告缓存]
+  Cache --> API
+  Catalog --> API
 ```
+
+安装、使用和故障排查见 [运行与部署说明](运行与部署说明.md)。`jobs.py` 是科学任务提交契约，生产者不导入 worker 入口；`task_queue.py` 和 `presentation_store.py` 是资料任务与结果存储边界；`compute.py` 负责与硬件无关的本地计算互斥。后续替换存储或模型适配器不需要改变网页请求协议。
+
+API 不再启动外部目录同步、解读或报告消费线程。独立 `feeds` 与 `enrichment` 使用文件锁防止重复实例，服务管理器分别重启；服务心跳与队列指标可通过受认证的 `/api/admin/health` 查看。模型、反向代理等外部依赖由部署诊断另行检查，不能把进程心跳误认为上游健康。
+
+资料队列采用 SQLite 事务完成去重、限流和原子领取；任务有领取令牌，旧消费者不能删除新的领取。API 重启不会丢队列，消费者重启在取得独占锁后恢复中断任务，最多自动恢复三次处理中断。缓存写入幂等，但整体是至少一次执行，重启边界可能重复模型请求。三个资料消费循环同属一个进程，普通请求故障彼此隔离，进程故障则共同恢复。
+
 
 ## 数据契约
 
@@ -32,7 +45,7 @@ SeedLink4 上限4MB/packet，同步归档以TCP背压限制内存；游标按服
 
 自动事件全部candidate；记录RMS、方位角空缺、边界深度、速度模型与模型校验。真实强震回放验证不能替代区域泛化、漏检/误检统计。不同关联阈值必须比较，S波低置信度应人工确认。震源深度位于边界不能靠简单放宽阈值“修好”。ML需要响应成功和区域R曲线适用性，并需检查震级饱和、剪切及离群台站。
 
-LLM只有统计解释权限，不能修改事件、震相、台站或运行参数。分析只统计数据库已收录内容，目录时间跨度不等于完整观测覆盖。模型生成的文字不能用于确定性地震预测。
+LLM只有统计和资料解释权限，不能修改事件、震相、台站或运行参数。分析只统计数据库已收录内容，目录时间跨度不等于完整观测覆盖。模型生成的文字不能用于确定性地震预测。
 
 ## 大规模扩展
 

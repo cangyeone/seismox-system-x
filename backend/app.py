@@ -23,22 +23,7 @@ from .schemas import (
     MagnitudeInput,
     ModelRelayInput,
 )
-from .worker import enqueue
-
-
-async def periodic():
-    from .sources import sync_stations
-
-    while True:
-        try:
-            result = await asyncio.to_thread(sync_stations)
-            state("source:stations", {"ok": True, **result})
-        except Exception as exc:
-            state(
-                "source:stations",
-                {"ok": False, "error": str(exc)[:200], "fetched_at": now()},
-            )
-        await asyncio.sleep(max(300, settings.sync_seconds))
+from .jobs import enqueue
 
 
 @asynccontextmanager
@@ -50,27 +35,14 @@ async def lifespan(app):
     init_auth()
     refresh()
     from .broadcast import BroadcastService
-    from .broadcast_feeds import run_feeds
     from .map_tiles import TileCache
     from .catalog_reports import CatalogReports
 
     app.state.map_tiles = TileCache(settings.data_dir / "map-tiles")
     app.state.broadcast = BroadcastService()
-    app.state.broadcast.start()
     app.state.catalog_reports = CatalogReports()
-    app.state.catalog_reports.start()
     app.state.model_relay_busy = 0
-    tasks = (
-        [asyncio.create_task(periodic()), asyncio.create_task(run_feeds())]
-        if settings.auto_sync
-        else []
-    )
     yield
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
-    await app.state.broadcast.stop()
-    await app.state.catalog_reports.stop()
     await app.state.map_tiles.close()
 
 
@@ -104,12 +76,15 @@ async def authenticate(request: Request, call_next):
     ):
         return JSONResponse({"detail": "服务端模型转发认证失败"}, status_code=401)
     request.state.admin = (
-        await asyncio.to_thread(identity, request) if path.startswith("/api/") else None
+        await asyncio.to_thread(identity, request)
+        if path.startswith("/api/") and path not in {"/api/health", "/api/ready"}
+        else None
     )
     public_read = method in ("GET", "HEAD") and (
         path
         in {
             "/api/health",
+            "/api/ready",
             "/api/overview",
             "/api/stations",
             "/api/events",
@@ -219,6 +194,23 @@ def require_event(eid):
 @app.get("/api/health")
 def health():
     return {"status": "ok", "time": now(), "version": "2.1.0"}
+
+
+@app.get("/api/ready")
+def readiness():
+    from .health import ready
+
+    try:
+        return ready()
+    except Exception:
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+
+
+@app.get("/api/admin/health")
+def services_health():
+    from .health import snapshot
+
+    return snapshot()
 
 
 @app.get("/api/overview")

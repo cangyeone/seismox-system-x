@@ -1,14 +1,14 @@
-# SeismicX 边缘推理平台
+# SeismicX 自动编目系统
 
 Python 为核心的地震监测与自动编目系统：全球公共台站与地震目录展示、FDSN / SeedLink 波形接入、PNSN 震相拾取、REAL 关联、网格定位、人工复核、历史事件回放与小模型分析。
 
-支持本机 CPU 和 BM1684X 开发板 NPU 部署。开发板部署、在线接口、阿里云 HTTPS 中转和运维详见 [边缘部署指南](docs/edge-deployment.md)，实测详见 [边缘验收](docs/edge-validation.md)。
+**首次安装、使用、升级和备份，请从 [运行与部署说明](docs/运行与部署说明.md) 开始。** 推荐 Apple Silicon Mac：Metal 运行 PNSN，MLX 运行 Qwen3-4B-MLX-4bit；普通电脑支持 CPU。Mac 部署记录见 [Mac mini 部署](docs/macos-deployment.md)。
 
 这是可运行的本地/单机部署版本。全球台网的地图与波形接入已经实现；自动定位使用**区域模型**，必须按区域分组并验证速度模型。自动产物始终标为候选，不把外部 USGS 目录当作本系统检测结果。
 
 ## 快速启动
 
-需要 Python 3.10–3.12、Node.js 22、Git。推荐 macOS/Linux。
+需要 Python 3.12、Node.js 22+、Git。推荐 macOS/Linux。
 
 ```bash
 python3.12 -m venv .venv
@@ -17,12 +17,13 @@ npm ci
 .venv/bin/python scripts/install_algorithms.py
 cp .env.example .env
 npm run build
+.venv/bin/python scripts/admin_account.py
 .venv/bin/python scripts/start.py
 ```
 
-打开 <http://127.0.0.1:8000>；API 文档为 <http://127.0.0.1:8000/docs>。`Ctrl-C` 终止启动器管理的进程。默认同步 USGS M2.5+ 过去一天目录和 EarthScope IU/II 台站。台站清单不等于在线台站；在台站页启用订阅后，采集器收到采样才显示在线。
+打开 <http://127.0.0.1:8000>；登录后台后的 API 文档为 <http://127.0.0.1:8000/api/admin/docs>。`Ctrl-C` 终止启动器管理的进程。默认同步 USGS M2.5+ 过去一天目录和 EarthScope IU/II 台站。台站清单不等于在线台站；在台站页启用订阅后，采集器收到采样才显示在线。
 
-开发时分别运行 `npm run dev`、`npm run api` 和 `.venv/bin/python -m backend.worker`。Vite 只负责界面，API/模型/数据处理均在 Python 中运行。原 `server.ts`、旧采集器和旧 `src/components` 保留作历史参考，不再是启动入口。
+开发时运行 `npm run dev` 与 `.venv/bin/python scripts/start.py`；后者管理独立的 API、worker、collector、feeds、enrichment 进程。Vite 只负责界面，API/模型/数据处理均在 Python 中运行。原 `server.ts`、旧采集器和旧 `src/components` 保留作历史参考，不再是启动入口。
 
 ## 功能与工作流
 
@@ -51,7 +52,7 @@ npm run build
 
 SeedLink v4 支持 miniSEED 2/3 数据负载；miniSEED 3 使用 EarthScope pymseed 解码，同时保留原包和算法可读的 miniSEED 2。每台独立持久化序号，断线退避，最大 4 MB 数据包，5 分钟分文件，限制磁盘容量。仅在波形写入后更新游标。v3 路径有有界内存队列与丢包计数，需通过 FDSN 补齐溢出/断线数据。公共服务的覆盖、延迟和可用性没有保证。
 
-`--auto-catalog` 用于 FDSN 分批模式；NPU 部署另运行 `python -m backend.edge.realtime`，自动消费 SeedLink 归档，按重叠区域持续关联定位。普通 CPU 部署可通过工作台或 FDSN 分批任务触发编目。不要在大台网直接用默认分区作为生产科学参数，边界事件可能漏检，生产需重叠分片和区域化参数。
+`--auto-catalog` 用于 FDSN 分批模式；连续加速部署另运行 `python -m backend.edge.realtime`，自动消费 SeedLink 归档，按重叠区域持续关联定位。普通 CPU 部署可通过工作台或 FDSN 分批任务触发编目。不要在大台网直接用默认分区作为生产科学参数，边界事件可能漏检，生产需重叠分片和区域化参数。
 
 ## 小模型
 
@@ -85,7 +86,7 @@ PNSN v3：100 Hz，E/N/Z，Pg/Sg/Pn/Sn，SHA-256：
 
 ## 稳定性与部署边界
 
-API、采集与算法 worker 为独立进程；SQLite WAL 只保存元数据和任务，原始波形存文件，前端用保峰值 min/max 包络。下载并发、时间窗、任务队列、内存包大小和缓存容量都有上限。重启时未完成的任务标记失败，保留现场供重试。
+API、采集、连续拾取、科学 worker、参考目录同步 feeds、资料分析 enrichment 为独立进程。网页重启不清空持久队列，模型故障不阻断采集与目录；SQLite WAL 保存元数据、任务和资料缓存，原始波形存文件，前端用保峰值 min/max 包络。下载并发、时间窗、任务队列、内存包大小和缓存容量都有上限。重启时未完成的任务标记失败，保留现场供重试。
 
 单机先用 SQLite，避免在没有吞吐基准时引入 Kafka。海量部署需改为按台网/区域分片的采集服务、Kafka/Redis Streams、PostgreSQL、对象存储与多 worker；本版本**未经过万台级吞吐或长时间容灾验收**。见 [架构和运维](docs/architecture.md)。
 
@@ -98,7 +99,7 @@ docker compose up --build -d
 
 ## 后台与移动端
 
-后台可调整 P/S 震相置信度、REAL 关联门槛及搜索网格、定位速度/深度/网格、连续 NPU 推理周期和台站上限、本地与在线模型接口，并修改后台账号。参数保存到数据库，下一轮生效，任务保留配置快照；模型密钥不回传浏览器。页面适应手机和桌面，手机横屏演播自动切换波形、地震列表、AI、区域地质和科普卡片，竖屏支持滚动查看。详见 [后台管理说明](docs/administration.md)。
+后台可调整 P/S 震相置信度、REAL 关联门槛及搜索网格、定位速度/深度/网格、连续推理周期和台站上限、本地与在线模型接口，并修改后台账号。参数保存到数据库，下一轮生效，任务保留配置快照；模型密钥不回传浏览器。页面适应手机和桌面，手机横屏演播自动切换波形、地震列表、AI、区域地质和科普卡片，竖屏支持滚动查看。详见 [后台管理说明](docs/administration.md)。
 
 ## 验证
 

@@ -3,34 +3,15 @@
 import ctypes
 import hashlib
 from pathlib import Path
-import fcntl
 import time
-from contextlib import contextmanager
 import numpy as np
 from ..config import settings
+from ..compute import inference_lease as npu_lease
 
 SEQUENCE = 10240
 STRIDE = 9216
 MIN_GAP = 300
 THRESHOLD = 0.1
-
-
-@contextmanager
-def npu_lease(timeout=120):
-    with (settings.data_dir / "npu.lock").open("a") as handle:
-        until = time.monotonic() + timeout
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= until:
-                    raise TimeoutError("NPU 正忙，保留任务等待后续重试")
-                time.sleep(0.05)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 class NativeEngine:

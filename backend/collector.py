@@ -73,7 +73,7 @@ def poll(args):
                                 (str(exc)[:300], s["id"]),
                             )
             if args.auto_catalog and len(successful) >= 3:
-                from .worker import enqueue
+                from .jobs import enqueue
 
                 # Explicit regional partitioning; arrays near a tile boundary should
                 # be deployed as reviewed station shards, not claimed complete globally.
@@ -230,6 +230,13 @@ def main():
     ):
         parser.error("workers 1–32, window 1–1800, interval ≥5, delay ≥0")
     init_db()
+    from .service_runtime import service_lock
+
+    with service_lock("collector"):
+        run_collector(args)
+
+
+def run_collector(args):
     from .seedlink4 import run as seedlink
 
     if args.mode == "seedlink" and args.shards > 1:
@@ -273,6 +280,9 @@ def main():
                 process.terminate()
             for process in workers:
                 process.join(timeout=5)
+                if process.is_alive():
+                    process.kill()
+                    process.join(timeout=5)
     else:
         (seedlink if args.mode == "seedlink" else poll)(args)
 

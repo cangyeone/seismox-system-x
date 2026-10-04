@@ -9,7 +9,7 @@ from pathlib import Path
 from ..config import settings
 from ..db import init_db, connect, rows, state, now
 from ..algorithms import run_skill, read_csv
-from ..worker import enqueue
+from ..jobs import enqueue
 
 
 def cached_window(station, start, end, destination):

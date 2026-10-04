@@ -141,6 +141,7 @@ def test_public_reports_are_local_deduplicated_and_allowlisted(client, monkeypat
     client.headers.pop("X-CSRF-Token", None)
     assert client.post("/api/analysis/report?days=2").status_code == 422
     assert client.post("/api/analysis/report?source=bad").status_code == 422
+    client.portal.call(app.state.catalog_reports.start)
     client.post("/api/analysis/report?days=7")
     import time
 
@@ -152,6 +153,7 @@ def test_public_reports_are_local_deduplicated_and_allowlisted(client, monkeypat
     assert r["report"]["text"].startswith("##")
     assert client.post("/api/analysis/report?days=7").json()["status"] == "ready"
     assert len(calls) == 1 and calls[0]["provider"] == "local"
+    client.portal.call(app.state.catalog_reports.stop)
     assert (
         client.post(
             "/api/analysis", json={"use_llm": True, "question": "custom"}
@@ -207,7 +209,7 @@ def test_relay_requires_server_secret_and_enforces_budget(client, monkeypatch):
     )
 
 
-def test_report_queue_is_bounded_without_dropping_active_entries():
+def test_report_queue_is_bounded_without_dropping_active_entries(client):
     from backend.catalog_reports import CatalogReports
 
     service = CatalogReports()
