@@ -12,7 +12,7 @@ from ..config import settings
 from ..db import connect, rows, state, now
 from ..algorithm_contract import MODEL_SHA256
 from .sliding import SlidingStation, WindowSpec, PHASES
-from .stream_input import read_samples, source_clock, text_time
+from .stream_input import read_samples, source_clock, text_time, WaitingForSamples
 
 
 class StreamingWorker:
@@ -173,25 +173,35 @@ class StreamingWorker:
             for s in subscriptions
             if s["last_sample"]
         )
-        errors, ready = [], []
+        errors, ready, waiting = [], [], []
         from .picker import skill_module
 
         skill_module()
 
         def load_station(station):
             try:
-                return self.load(station, config, stamp), None
+                return self.load(station, config, stamp), None, None
+            except WaitingForSamples as exc:
+                # E/N/Z packets arrive independently. Keep overlap probabilities
+                # and accepted raw history while the missing component catches up.
+                return (
+                    self.stations.get(station["id"]),
+                    None,
+                    {"station": station["id"], "reason": str(exc)},
+                )
             except Exception as exc:
                 # Rate changes, malformed input, and unavailable buffers cannot
                 # poison another station; discard only this volatile cache.
                 self.stations.pop(station["id"], None)
-                return None, {"station": station["id"], "error": str(exc)[:200]}
+                return None, {"station": station["id"], "error": str(exc)[:200]}, None
 
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for entry, error in pool.map(load_station, stations):
+            for entry, error, pending_input in pool.map(load_station, stations):
+                if pending_input:
+                    waiting.append(pending_input)
                 if error:
                     errors.append(error)
-                elif entry["buffer"].ready:
+                elif entry and entry["buffer"].ready:
                     ready.append(entry)
         engine_key = (
             config["window_samples"],
@@ -284,6 +294,8 @@ class StreamingWorker:
             ),
             "discarded_on_gap": sum(e["buffer"].discarded_on_gap for e in active),
             "warmup_stations": len(self.stations) - len(active),
+            "waiting_stations": len(waiting),
+            "waiting": waiting[:12],
             "sample_rates_hz": rates,
             "sampling_mode": config["sampling_mode"],
             "window_samples": config["window_samples"],

@@ -143,6 +143,7 @@ def metrics():
                 ("input_lag_seconds", "input_lag_p95_seconds"),
                 ("detected_stations", "processed_stations"),
                 ("picking_active_stations", "active_stations"),
+                ("picking_waiting_stations", "waiting_stations"),
                 ("picking_windows", "windows"),
                 ("picking_backlog_windows", "backlog_windows"),
                 ("picking_pending_candidates", "pending_picks"),

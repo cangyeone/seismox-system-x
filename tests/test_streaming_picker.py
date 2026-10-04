@@ -91,6 +91,7 @@ def test_configuration_accepts_6144_and_rejects_invalid_stride_and_rate():
 
     assert Picking(window_samples=6144).step_samples == 1024
     assert Picking(sampling_mode="native").sampling_mode == "native"
+    assert text_time(1000, 100) == "1970-01-01T00:00:10.000000Z"
     for update in (
         {"window_samples": 6000},
         {"step_samples": 11000},
@@ -301,6 +302,19 @@ def test_stations_are_combined_in_one_batch_and_no_new_samples_do_not_infer(
     result = worker.tick(config)
     assert result["windows"] == 12  # bounded catch-up: four windows per station
     assert result["backlog_windows"] > 0 and result["lagging"]
+    cursors = {sid: e["buffer"].next_start for sid, e in worker.stations.items()}
+    calls = len(captured)
+
+    def delayed_component(*args, **kwargs):
+        raise module.WaitingForSamples("component not arrived yet")
+
+    monkeypatch.setattr(module, "read_samples", delayed_component)
+    result = worker.tick(config)
+    assert result["waiting_stations"] == 3 and result["errors"] == []
+    assert {
+        sid: e["buffer"].next_start for sid, e in worker.stations.items()
+    } == cursors
+    assert len(captured) == calls
 
 
 def test_expired_raw_cursor_resumes_at_next_archived_segment(isolated, monkeypatch):

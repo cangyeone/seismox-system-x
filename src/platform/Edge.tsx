@@ -19,6 +19,7 @@ interface EdgeState {
     backlog_windows?: number;
     pending_picks?: number;
     warmup_stations?: number;
+    waiting_stations?: number;
     sample_rates_hz?: number[];
     buffer_bytes?: number;
     discarded_on_gap?: number;
@@ -149,6 +150,8 @@ export default function EdgePage() {
             <dd>{edge?.windows ?? 0} / {edge?.pending_picks ?? 0}</dd>
             <dt>预热台站 / 采样缓存</dt>
             <dd>{edge?.warmup_stations ?? 0} 台 / {value((edge?.buffer_bytes ?? 0) / 1024 ** 2, 1)} MiB</dd>
+            <dt>等待三分量到齐</dt>
+            <dd>{edge?.waiting_stations ?? 0} 台 · 保留缓存与重叠候选</dd>
             <dt>关联时间窗</dt>
             <dd>{state?.window_seconds} 秒 · 仅使用已固定震相</dd>
             <dt>本轮固定震相 / 最近关联任务</dt>

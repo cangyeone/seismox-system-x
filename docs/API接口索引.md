@@ -143,7 +143,7 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 
 模块 `api` · 权限 `admin` · 操作 `edge_status_api_edge_status_get`
 
-管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。
+管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热/等待三分量台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。
 
 
 ## GET `/api/events`

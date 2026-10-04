@@ -6,12 +6,16 @@ from ..db import rows
 from ..storage_refs import read_waveform
 
 
+class WaitingForSamples(ValueError):
+    """Normal asynchronous arrival, not a broken station or invalid model state."""
+
+
 def text_time(sample, rate=100, origin=0):
     from datetime import datetime, timezone
 
     return (
         datetime.fromtimestamp(sample / rate + origin, timezone.utc)
-        .isoformat()
+        .isoformat(timespec="microseconds")
         .replace("+00:00", "Z")
     )
 
@@ -41,7 +45,7 @@ def source_clock(station):
                 return rate, stamp - round(stamp * rate) / rate
         except FileNotFoundError:
             continue
-    raise ValueError("尚未收到完整原始三分量")
+    raise WaitingForSamples("尚未收到完整原始三分量")
 
 
 def read_samples(station, start, stop, rate=100, native=False, origin=0):
@@ -93,7 +97,7 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
     stream.merge(method=0, fill_value=None)
     components = skill_module().select_three_components(stream)
     if not components:
-        raise ValueError("等待真实 E/N/Z 三分量采样")
+        raise WaitingForSamples("等待真实 E/N/Z 三分量采样")
     traces = [trace.copy() for _, trace in components]
     fs = float(traces[0].stats.sampling_rate)
     if fs <= 0 or any(abs(t.stats.sampling_rate - fs) > 1e-6 for t in traces):
@@ -103,7 +107,7 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
     left = max(t.stats.starttime for t in traces)
     right = min(t.stats.endtime for t in traces)
     if right <= left:
-        raise ValueError("三分量共同时间段不足")
+        raise WaitingForSamples("三分量共同时间段不足")
     size = math.floor((right - left) * fs + 1e-4) + 1
     for trace in traces:
         offset = (left - trace.stats.starttime) * fs
@@ -171,4 +175,4 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
         count = min(map(len, output))
         if count:
             return lo, np.stack([v[:count] for v in output], axis=1).astype(np.float32)
-    raise ValueError("等待连续三分量；缺口不补零、不固定重叠区震相")
+    raise WaitingForSamples("等待连续三分量；缺口不补零、不固定重叠区震相")

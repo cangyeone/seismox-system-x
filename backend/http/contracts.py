@@ -23,7 +23,7 @@ DESCRIPTIONS = {
     "export_catalog": "返回 CSV 文件或 QuakeML XML，筛选条件与目录相同；QuakeML 深度单位米，JSON Event.depth_km 单位千米。",
     "event_detail": "Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[]、无 picks.waveform_path；管理员可查看证据路径。",
     "edit_event": "全量 EventEdit + 当前 version + reason；成功返回 Event，version 加一并写审计；旧版本 409，刷新后人工合并。",
-    "edge_status": "管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。",
+    "edge_status": "管理员推理状态：enabled,backend,picking（窗长/步长/重叠/采样模式/频率/批量/差分）,edge（采样点驱动窗口数、积压窗口数、已预热/预热/等待三分量台站、待固定候选、实际频率、内存、缺口丢弃、时间水位）,association（独立进程任务/错误）,npu,llm,benchmark,max_stations,interval_seconds,window_seconds,disk_free_gb,recent_picks。仅固定震相进入 recent_picks，run 记录实际 Hz/窗长/步长/分支/模式。",
     "stream": "SSE：每 5 秒 event: status，data 为 overview JSON。断线指数退避重连后重新拉取快照；不是持久事件总线。",
     "map_tile": "返回缓存的影像/地形瓦片二进制，kind 与范围见参数；保留 Content-Type/Cache-Control。不是 JSON。",
     "add_pick": "人工标注 P/S/Pg/Sg/Pn/Sn，返回 {id}；重复 409，台站不存在 422；更新事件版本、震相数和审计。",
