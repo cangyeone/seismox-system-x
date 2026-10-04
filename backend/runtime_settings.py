@@ -256,7 +256,9 @@ def save(data: UpdateConfig, username):
         audit(db, "settings", "runtime", old, result, "后台配置更新：" + username)
     from .storage_policy import publish
 
-    publish(result["config"]["storage"], result["revision"])
+    publish(
+        result["config"]["storage"], result["revision"], configuration=result["config"]
+    )
     refresh()
     return result
 

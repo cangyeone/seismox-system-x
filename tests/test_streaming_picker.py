@@ -375,3 +375,25 @@ def test_association_process_restores_native_checkpoint_without_inference(
     assert active[0]["buffer"].spec.sample_rate == 40
     assert active[0]["buffer"].watermark == s.watermark
     assert active[0]["buffer"].buffer.size == 0
+
+
+def test_native_retention_survives_independent_storage_process(isolated, monkeypatch):
+    from backend.config import settings
+    from backend.storage_policy import publish, picker_history, StoragePolicy
+    from backend.runtime_settings import RuntimeConfig
+
+    monkeypatch.setattr(settings, "edge_enabled", True)
+    monkeypatch.setattr(settings, "inference_backend", "cpu")
+    config = RuntimeConfig().model_dump()
+    config["picking"]["sampling_mode"] = "native"
+    publish(config["storage"], 10, configuration=config)
+    # Storage process still has its initial env and never imports the central DB config.
+    monkeypatch.setattr(settings, "pick_sampling_mode", "resample")
+    assert picker_history() > 4 * 10240
+    publish(StoragePolicy().model_dump(), 10)  # old consumer cannot lower the guard
+    assert picker_history() > 4 * 10240
+    config["picking"]["sampling_mode"] = "resample"
+    publish(config["storage"], 9, configuration=config)
+    assert picker_history() > 4 * 10240
+    publish(config["storage"], 11, configuration=config)
+    assert picker_history() < 2000

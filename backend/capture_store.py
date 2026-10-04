@@ -71,5 +71,7 @@ def sync_stations():
     from .storage_policy import publish
 
     config = snapshot()
-    publish(config["config"]["storage"], config["revision"])
+    publish(
+        config["config"]["storage"], config["revision"], configuration=config["config"]
+    )
     return len(stations)

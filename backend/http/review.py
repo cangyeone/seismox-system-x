@@ -194,7 +194,11 @@ def configuration():
     runtime = refresh()
     from ..storage_policy import publish
 
-    publish(runtime["config"]["storage"], runtime["revision"])
+    publish(
+        runtime["config"]["storage"],
+        runtime["revision"],
+        configuration=runtime["config"],
+    )
     from ..algorithm_contract import engine_status
 
     return {

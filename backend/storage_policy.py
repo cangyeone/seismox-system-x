@@ -1,6 +1,7 @@
 """Storage policy cache: maintenance never needs a healthy central database."""
 
 import json
+import math
 import fcntl
 import os
 from pathlib import Path
@@ -57,7 +58,40 @@ class StoragePolicy(BaseModel):
         return self
 
 
-def _publish(value, revision):
+def required_picker_history(configuration=None):
+    if not settings.edge_enabled or settings.inference_backend == "bm1684x":
+        return 0
+    config = configuration or {}
+    picking, system = config.get("picking", {}), config.get("system", {})
+    mode = picking.get("sampling_mode", settings.pick_sampling_mode)
+    rate = (
+        1
+        if mode == "native"
+        else picking.get("sample_rate_hz", settings.pick_sample_rate_hz)
+    )
+    return (
+        4 * picking.get("window_samples", settings.pick_window_samples) / rate
+        + system.get("edge_max_input_lag_seconds", settings.edge_max_input_lag_seconds)
+        + system.get("edge_window_seconds", settings.edge_window_seconds)
+        + system.get("edge_interval_seconds", settings.edge_interval_seconds)
+        + 60
+    )
+
+
+def picker_history():
+    path = settings.data_dir / "storage-policy.json"
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    value = saved.get("picker_history_seconds", required_picker_history())
+    if (
+        not isinstance(value, (float, int))
+        or not math.isfinite(value)
+        or not 0 <= value <= 200000
+    ):
+        raise ValueError("拾取历史保护缓存无效，拒绝清理波形")
+    return value
+
+
+def _publish(value, revision, configuration=None):
     """Called after a committed configuration change, with atomic local replacement."""
     policy = StoragePolicy.model_validate(value).model_dump()
     target = settings.data_dir / "storage-policy.json"
@@ -66,7 +100,15 @@ def _publish(value, revision):
         and json.loads(target.read_text()).get("revision", -1) > revision
     ):
         return
-    content = json.dumps({"revision": revision, "policy": policy}, sort_keys=True)
+    history = (
+        required_picker_history(configuration)
+        if configuration is not None
+        else picker_history()
+    )
+    content = json.dumps(
+        {"revision": revision, "policy": policy, "picker_history_seconds": history},
+        sort_keys=True,
+    )
     if target.exists() and target.read_text() == content:
         return
     fd, name = tempfile.mkstemp(prefix=".storage-policy-", dir=settings.data_dir)
@@ -93,10 +135,10 @@ def read():
     return StoragePolicy.model_validate(json.loads(path.read_text())["policy"])
 
 
-def publish(value, revision):
+def publish(value, revision, *, configuration=None):
     with (settings.data_dir / "storage-policy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            _publish(value, revision)
+            _publish(value, revision, configuration)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
