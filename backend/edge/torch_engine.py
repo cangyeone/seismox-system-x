@@ -10,7 +10,7 @@ from .npu import SEQUENCE, npu_lease
 class TorchEngine:
     def __init__(self, device="mps", batch=8):
         import torch
-        from ..algorithms import MODEL_SHA256
+        from ..algorithm_contract import MODEL_SHA256
 
         if device not in {"cpu", "mps"}:
             raise ValueError("PNSN Torch device must be cpu or mps")

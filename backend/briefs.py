@@ -1,22 +1,18 @@
 """Event AI commentary is supervised independently from catalogue analysis/waves."""
 
 import asyncio
-import time
 from .db import init_db
-from .broadcast import BroadcastService
+from .event_briefs import BriefService
 from .task_queue import recover
 from .service_runtime import service_lock, supervise
 
 
 async def run():
-    service = BroadcastService()
+    service = BriefService()
 
     async def deadline():
         while True:
-            if (
-                service.ai_queue.claimed_at
-                and time.monotonic() - service.ai_queue.claimed_at > 300
-            ):
+            if service.ai_queue.stalled(300):
                 raise TimeoutError("Event brief exceeded 300 seconds")
             await asyncio.sleep(2)
 

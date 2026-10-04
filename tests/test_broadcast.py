@@ -185,10 +185,10 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
             ]
         }, "test-local"
 
-    monkeypatch.setattr("backend.broadcast.research", research)
-    monkeypatch.setattr("backend.broadcast.complete", complete)
+    monkeypatch.setattr("backend.broadcast_context.research", research)
+    monkeypatch.setattr("backend.analysis.complete", complete)
     monkeypatch.setattr(
-        "backend.broadcast.wave_bundle",
+        "backend.event_waves.wave_bundle",
         lambda e: {"status": "unavailable", "waves": [], "errors": ["no real data"]},
     )
     with TestClient(app) as client:
@@ -344,8 +344,8 @@ def test_broadcast_model_switch_separates_cache_and_skips_obsolete_queue(
             ]
         }, "cloud-test"
 
-    monkeypatch.setattr("backend.broadcast.research", research)
-    monkeypatch.setattr("backend.broadcast.complete", complete)
+    monkeypatch.setattr("backend.broadcast_context.research", research)
+    monkeypatch.setattr("backend.analysis.complete", complete)
 
     async def run():
         service = BroadcastService()

@@ -9,6 +9,7 @@ from .config import settings
 from .routing import service_for, port_for, ROLES
 from .web import mount_web
 from .liveness import beat
+from .http.admission import ModuleAdmission
 
 HOP = {
     b"connection",
@@ -63,6 +64,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 mount_web(app)
+app.add_middleware(ModuleAdmission)
 
 
 @app.middleware("http")
@@ -85,10 +87,16 @@ def health():
 async def proxy(path: str, request: Request):
     role = service_for(request.url.path, request.method)
     body = bytearray()
-    async for part in request.stream():
-        body.extend(part)
-        if len(body) > 1024 * 1024:
-            return JSONResponse({"detail": "请求内容超过 1 MB"}, status_code=413)
+    try:
+        async with asyncio.timeout(10):
+            async for part in request.stream():
+                body.extend(part)
+                if len(body) > 1024 * 1024:
+                    return JSONResponse(
+                        {"detail": "请求内容超过 1 MB"}, status_code=413
+                    )
+    except TimeoutError:
+        return JSONResponse({"detail": "请求上传超时，请重试"}, status_code=408)
     headers = forwarded_headers(request.headers.raw)
     headers = [
         (k, v)

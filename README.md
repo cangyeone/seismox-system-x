@@ -39,7 +39,7 @@ npm run build
 
 ## 实时采集
 
-完整部署优先使用 `scripts/start.py --collector seedlink`。下面的独立 SeedLink 命令需另开终端运行 `.venv/bin/python -m backend.storage`；存储检查没有运行时采集会安全暂停。已有守护服务在运行时不要重复启动采集器。
+完整部署优先使用 `scripts/start.py --collector seedlink`。下面的独立采集命令均需另开终端运行 `.venv/bin/python -m backend.storage`；存储检查没有运行时采集会安全暂停。已有守护服务在运行时不要重复启动采集器。
 
 ```bash
 # 自动处理已订阅台站；4 个有界下载线程
@@ -90,7 +90,7 @@ PNSN v3：100 Hz，E/N/Z，Pg/Sg/Pn/Sn，SHA-256：
 
 显示网关、目录查询、人工复核、波形准备、目录分析、事件解读、存储维护、采集、连续拾取、科学 worker 和参考目录同步均为独立进程。Mac 使用 launchd + 工作进度 watchdog；SeedLink 各分片故障只重启对应分片。网页重启不清空持久队列，模型故障不阻断采集与目录；SQLite WAL 保存元数据、任务和资料缓存，原始波形存文件，前端用保峰值 min/max 包络。下载并发、时间窗、任务队列、内存包大小和缓存容量都有上限。重启时未完成的任务标记失败，保留现场供重试。
 
-单机先用 SQLite，避免在没有吞吐基准时引入 Kafka。海量部署需改为按台网/区域分片的采集服务、Kafka/Redis Streams、PostgreSQL、对象存储与多 worker；本版本**未经过万台级吞吐或长时间容灾验收**。见 [架构和运维](docs/architecture.md)。
+单机先用 SQLite，避免在没有吞吐基准时引入 Kafka。海量部署需改为按台网/区域分片的采集服务、Kafka/Redis Streams、PostgreSQL、对象存储与多 worker；本版本**未经过万台级吞吐或长时间容灾验收**。见 [架构和运维](docs/architecture.md) 与 [模块边界和稳定性](docs/模块边界与稳定性.md)。
 
 ```bash
 cp .env.example .env

@@ -121,20 +121,20 @@ def test_router_has_one_owner_per_http_operation(database):
     from backend.routing import ROLES, service_for
 
     apps = {role: create_app(role) for role in ROLES}
-    for route in app.routes:
-        if not getattr(route, "path", "").startswith("/api/"):
+    contracts = {role: instance.openapi()["paths"] for role, instance in apps.items()}
+    checked = 0
+    for path, operations in app.openapi()["paths"].items():
+        if not path.startswith("/api/"):
             continue
-        if route.path.startswith(("/api/auth/", "/api/map/")):
-            continue  # Explicit included-router contract is verified separately.
-        for method in route.methods:
+        for method in operations:
             owners = [
-                role for role, instance in apps.items() if route in instance.routes
+                role
+                for role, contract in contracts.items()
+                if method in contract.get(path, {})
             ]
-            assert owners == [service_for(route.path, method)], (
-                route.path,
-                method,
-                owners,
-            )
+            assert owners == [service_for(path, method.upper())], (path, method, owners)
+            checked += 1
+    assert checked >= 30  # Guard against silently passing on lazy/empty route wrappers.
     assert service_for("/api/events/e/picks", "POST") == "review"
     assert service_for("/api/waveforms/IU.TEST.00", "GET") == "waveforms"
     assert service_for("/api/analysis/report", "POST") == "analysis"

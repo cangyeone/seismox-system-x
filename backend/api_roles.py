@@ -6,7 +6,7 @@ import uuid
 from contextlib import asynccontextmanager, ExitStack
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from .routing import service_for, ROLES
+from .routing import ROLES
 from .service_runtime import service_lock
 from .liveness import beat
 from .task_queue import recover
@@ -15,22 +15,22 @@ from .task_queue import recover
 def create_app(role):
     if role not in ROLES:
         raise ValueError("Unknown API module")
-    from .app import app as original, lifespan as base_lifespan
-    from .auth import router as auth_router
-    from .map_tiles import router as map_router
+    from .http.registry import install_routes
+    from .http.resources import resources
+    from .http.security import install_security
 
     @asynccontextmanager
     async def lifespan(app):
         with ExitStack() as locks:
             locks.enter_context(service_lock("http-" + role))
-            async with base_lifespan(app):
+            async with resources(app, role):
                 app.state.active = {}
                 app.state.background = []
                 app.state.queue = None
                 if role == "waveforms":
                     locks.enter_context(service_lock("presentation-waves"))
                     recover(("waves",))
-                    service = app.state.broadcast
+                    service = app.state.waveforms
                     app.state.queue = service.wave_queue
                     app.state.background = [asyncio.create_task(service.wave_worker())]
                 elif role == "analysis":
@@ -61,25 +61,9 @@ def create_app(role):
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        middleware=list(original.user_middleware),
-        exception_handlers=dict(original.exception_handlers),
     )
-    app.router.routes = [
-        route
-        for route in original.routes
-        if getattr(route, "path", "").startswith("/api/")
-        and not getattr(route, "path", "").startswith(("/api/auth/", "/api/map/"))
-        and any(
-            service_for(route.path, method) == role
-            for method in getattr(route, "methods", {"GET"})
-        )
-    ]
-    # include_router remains explicit: recent FastAPI versions keep lazy router
-    # wrappers in .routes instead of flattening their paths into that list.
-    if role == "review":
-        app.include_router(auth_router)
-    if role == "api":
-        app.include_router(map_router)
+    install_security(app)
+    install_routes(app, role)
     limits = {"api": 120, "review": 90, "waveforms": 180, "analysis": 240}
 
     def healthy(app):
@@ -87,7 +71,7 @@ def create_app(role):
         if any(task.done() for task in app.state.background):
             return False
         queue = app.state.queue
-        if queue and queue.claimed_at and stamp - queue.claimed_at > limits[role]:
+        if queue and queue.stalled(limits[role], stamp):
             return False
         return all(stamp - start < limits[role] for start in app.state.active.values())
 

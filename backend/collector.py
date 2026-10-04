@@ -1,39 +1,12 @@
 """Standalone FDSN/SeedLink ingestion; bounded memory, disk limits, live telemetry."""
 
 import argparse
-import queue
-import threading
 import time
-import os
-import shutil
 from datetime import datetime, timedelta, timezone
 from .config import settings
 from .db import init_db, rows, connect, state, now
-from .sources import fetch_waveform
 from .liveness import beat
-
-
-def storage_guard():
-    retention = (
-        settings.waveform_retention_hours * 3600
-        if settings.edge_enabled
-        else settings.waveform_retention_days * 86400
-    )
-    cutoff = time.time() - retention
-    root = settings.data_dir / "waveforms"
-    root.mkdir(exist_ok=True)
-    # Only expire collector cache; scientific run inputs remain immutable.
-    for path in root.glob("*.mseed*"):
-        if path.stat().st_mtime < cutoff:
-            with connect() as db:
-                db.execute("DELETE FROM waveform_files WHERE path=?", (str(path),))
-                db.execute("DELETE FROM archive_offsets WHERE path=?", (str(path),))
-            path.unlink(missing_ok=True)
-    if shutil.disk_usage(settings.data_dir).free < 2 * 1024**3:
-        raise RuntimeError("磁盘可用空间低于 2 GiB，暂停采集")
-    used = sum(p.stat().st_size for p in settings.data_dir.rglob("*.mseed*"))
-    if used >= settings.waveform_disk_limit_gb * 1024**3:
-        raise RuntimeError("波形存储达到容量上限，采集暂停；请归档 run 数据或增加容量")
+from .storage_state import problem as storage_problem
 
 
 def telemetry(**extra):
@@ -41,6 +14,7 @@ def telemetry(**extra):
 
 
 def poll(args):
+    from .sources import fetch_waveform
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     while True:
@@ -52,7 +26,9 @@ def poll(args):
         errors = []
         successful = []
         try:
-            storage_guard()
+            issue = storage_problem()
+            if issue:
+                raise RuntimeError(issue)
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
                 pending = {
                     pool.submit(
@@ -116,155 +92,6 @@ def poll(args):
         time.sleep(args.interval)
 
 
-def seedlink3(args):
-    from obspy.clients.seedlink.easyseedlink import EasySeedLinkClient
-    from obspy import Stream
-    from .seedlink4 import subscriptions
-    from .edge.archive import ArchiveBatch
-    from .storage import problem as storage_problem
-
-    shard = getattr(args, "shard", 0)
-    packets = queue.Queue(maxsize=settings.queue_capacity)
-    stats = {"received": 0, "dropped": 0, "errors": []}
-    fatal = threading.Event()
-    writer_state = {"started": None}
-
-    def telemetry3(**extra):
-        beat(
-            f"collector-shard-{shard}",
-            ttl=0 if fatal.is_set() else settings.collector_shard_timeout_seconds,
-        )
-        state(
-            f"collector:shard:{shard}",
-            {
-                "heartbeat": now(),
-                "pid": os.getpid(),
-                "mode": "seedlink3",
-                "shard": shard,
-                **stats,
-                **extra,
-            },
-        )
-
-    def writer():
-        while True:
-            sid, trace, mapping = packets.get()
-            writer_state["started"] = time.monotonic()
-            try:
-                # Preserve append boundaries even though this v3 adapter has no
-                # portable durable sequence resume contract. Never overwrite v4 cursors.
-                batch = ArchiveBatch(args.server, write_cursors=False)
-                batch.add(sid, 0, Stream([trace]), mapping)
-                batch.flush()
-                stats["received"] += 1
-            except Exception as exc:
-                stats["errors"] = [type(exc).__name__]
-                stats["dropped"] += 1 + packets.qsize()
-                fatal.set()
-                return
-            finally:
-                writer_state["started"] = None
-                packets.task_done()
-
-    threading.Thread(target=writer, daemon=True).start()
-    backoff = 1
-    while True:
-        if fatal.is_set():
-            raise RuntimeError("SeedLink v3 writer failed; restart this shard")
-        issue = storage_problem()
-        if issue:
-            telemetry3(phase="paused", error=issue)
-            time.sleep(2)
-            continue
-        stations = subscriptions(args)
-        if not stations:
-            telemetry3(subscribed=0)
-            time.sleep(5)
-            continue
-        mapping = {}
-        for station in stations:
-            mapping.setdefault(
-                station["network"] + "_" + station["station"], []
-            ).append(station)
-
-        class Client(EasySeedLinkClient):
-            def on_data(self, trace):
-                activity["last"] = time.monotonic()
-                sid = trace.stats.network + "_" + trace.stats.station
-                if any(
-                    s["location"] == trace.stats.location
-                    or (not settings.edge_enabled and not s["location"])
-                    for s in mapping.get(sid, [])
-                ):
-                    try:
-                        packets.put((sid, trace.copy(), mapping), timeout=1)
-                    except queue.Full:
-                        stats["dropped"] += 1
-                        stats["errors"] = ["legacy_queue_overflow"]
-                        fatal.set()
-                        self.close()
-
-        client = None
-        finished = threading.Event()
-        activity = {"last": time.monotonic()}
-        try:
-            telemetry3(phase="connecting", subscribed=len(stations))
-            client = Client(args.server, autoconnect=False)
-            client.conn.timeout = 15
-            client.conn.netto = 15
-            client.connect()
-            for station in stations:
-                client.select_stream(
-                    station["network"],
-                    station["station"],
-                    (station["location"] or "??")
-                    + station["channel"].replace("*", "?"),
-                )
-                telemetry3(phase="subscribing", subscribed=len(stations))
-
-            def monitor():
-                while not finished.wait(2):
-                    if (
-                        writer_state["started"]
-                        and time.monotonic() - writer_state["started"]
-                        > settings.collector_shard_timeout_seconds
-                    ):
-                        stats["errors"] = ["legacy_writer_stalled"]
-                        fatal.set()
-                    if (
-                        time.monotonic() - activity["last"]
-                        > settings.collector_shard_timeout_seconds
-                    ):
-                        stats["errors"] = ["legacy_input_stalled"]
-                        fatal.set()
-                    telemetry3(subscribed=len(stations), queue=packets.qsize())
-                    current = subscriptions(args)
-                    issue = storage_problem()
-                    changed = [(s["id"], s["channel"]) for s in current] != [
-                        (s["id"], s["channel"]) for s in stations
-                    ]
-                    if fatal.is_set() or issue or changed:
-                        client.close()
-                        return
-
-            threading.Thread(target=monitor, daemon=True).start()
-            client.run()
-            backoff = 1
-        except Exception as exc:
-            telemetry3(error=type(exc).__name__, reconnect_in=backoff)
-        finally:
-            finished.set()
-            if client:
-                try:
-                    client.close()
-                except Exception:
-                    pass
-        if fatal.is_set():
-            raise RuntimeError("SeedLink v3 writer failed; restart this shard")
-        time.sleep(backoff)
-        backoff = min(settings.collector_reconnect_max_seconds, backoff * 2)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["fdsn", "seedlink"], default="fdsn")
@@ -300,7 +127,6 @@ def main():
 def run_collector(args):
     if args.mode == "seedlink":
         from .collector_shards import ShardSupervisor
-        from .liveness import beat
 
         supervisor = ShardSupervisor(args)
         reported = 0.0

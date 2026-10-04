@@ -35,12 +35,13 @@ def process_one():
             )
 
     try:
-        from .algorithms import detect, relocate, magnitude
-        from .sources import sync_all
-
         if job["kind"] == "sync":
+            from .sources import sync_all
+
             result = sync_all()
         else:
+            from .algorithms import detect, relocate, magnitude
+
             result = {"detect": detect, "relocate": relocate, "magnitude": magnitude}[
                 job["kind"]
             ](job["id"], json.loads(job["payload"]), progress)

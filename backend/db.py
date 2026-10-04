@@ -19,23 +19,23 @@ def now():
 
 
 @contextmanager
-def connect():
+def connect(*, timeout=30):
     guard = (
         _legacy_sqlite_lock
         if (3, 51, 0) <= sqlite3.sqlite_version_info < (3, 51, 2)
         else nullcontext()
     )
     with guard:
-        with _connection() as db:
+        with _connection(timeout=timeout) as db:
             yield db
 
 
 @contextmanager
-def _connection():
-    db = sqlite3.connect(settings.data_dir / "seismicx.sqlite3", timeout=30)
+def _connection(*, timeout=30):
+    db = sqlite3.connect(settings.data_dir / "seismicx.sqlite3", timeout=timeout)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.execute("PRAGMA busy_timeout=30000")
+    db.execute(f"PRAGMA busy_timeout={max(0, int(timeout * 1000))}")
     try:
         yield db
         db.commit()

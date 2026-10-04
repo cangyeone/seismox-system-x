@@ -8,25 +8,16 @@ import io
 import socket
 import struct
 import time
-import zlib
 import os
 import random
 from .config import settings
-from .db import state, rows
+from .db import state
 from .edge.archive import ArchiveBatch
 from .liveness import beat
-from .storage import problem as storage_problem
+from .storage_state import problem as storage_problem
+from .subscriptions import subscriptions
 
 MAX_PACKET_BYTES = 4 * 1024 * 1024
-
-
-def subscriptions(args):
-    shard, shards = getattr(args, "shard", 0), getattr(args, "shards", 1)
-    return [
-        s
-        for s in rows("SELECT * FROM stations WHERE enabled=1 ORDER BY id")
-        if zlib.crc32((s["network"] + "_" + s["station"]).encode()) % shards == shard
-    ]
 
 
 def read_exact(sock, count):
@@ -120,9 +111,9 @@ def run(args):
                 line(sock)  # Consume the organization line before protocol negotiation.
                 if "SLPROTO:4" not in server:
                     # Legacy servers use the ObsPy client implementation.
-                    from .collector import seedlink3
+                    from .seedlink3 import run as run_legacy
 
-                    return seedlink3(args)
+                    return run_legacy(args)
                 command(sock, "SLPROTO 4.0")
                 handshake = []
                 for sid, entries in mapping.items():

@@ -1,0 +1,29 @@
+"""Waveform retention and disk capacity accounting, independent of ingestion transports."""
+
+import time
+import shutil
+from .config import settings
+from .db import connect
+
+
+def storage_guard():
+    retention = (
+        settings.waveform_retention_hours * 3600
+        if settings.edge_enabled
+        else settings.waveform_retention_days * 86400
+    )
+    cutoff = time.time() - retention
+    root = settings.data_dir / "waveforms"
+    root.mkdir(exist_ok=True)
+    # Only expire collector cache; scientific run inputs remain immutable.
+    for path in root.glob("*.mseed*"):
+        if path.stat().st_mtime < cutoff:
+            with connect() as db:
+                db.execute("DELETE FROM waveform_files WHERE path=?", (str(path),))
+                db.execute("DELETE FROM archive_offsets WHERE path=?", (str(path),))
+            path.unlink(missing_ok=True)
+    if shutil.disk_usage(settings.data_dir).free < 2 * 1024**3:
+        raise RuntimeError("磁盘可用空间低于 2 GiB，暂停采集")
+    used = sum(p.stat().st_size for p in settings.data_dir.rglob("*.mseed*"))
+    if used >= settings.waveform_disk_limit_gb * 1024**3:
+        raise RuntimeError("波形存储达到容量上限，采集暂停；请归档 run 数据或增加容量")

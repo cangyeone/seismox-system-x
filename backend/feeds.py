@@ -28,7 +28,7 @@ async def station_inventory():
 
 
 async def observe_only():
-    from .broadcast_feeds import observe_events
+    from .broadcast_feed_store import observe_events
     from .db import one
 
     await asyncio.to_thread(

@@ -197,7 +197,7 @@ def test_legacy_uses_same_disjoint_station_partition(monkeypatch):
         for i in range(100)
         for loc in ("", "00")
     ]
-    monkeypatch.setattr(receiver, "rows", lambda _: stations)
+    monkeypatch.setattr("backend.subscriptions.rows", lambda _: stations)
     partitions = [
         receiver.subscriptions(Namespace(shard=i, shards=4)) for i in range(4)
     ]

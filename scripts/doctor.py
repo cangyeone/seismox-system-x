@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 def inspect(args):
     from backend.config import settings
-    from backend.algorithms import MODEL_SHA256
+    from backend.algorithm_contract import MODEL_SHA256
 
     checks = []
 

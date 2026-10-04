@@ -96,7 +96,7 @@ def test_model_failure_is_cached_shared_and_does_not_break_wave_worker(
 
     monkeypatch.setattr(reports, "analyze", unavailable)
     monkeypatch.setattr(
-        "backend.broadcast.wave_bundle",
+        "backend.event_waves.wave_bundle",
         lambda e: {
             "status": "ready",
             "waves": [{"id": "real-fixture"}],
