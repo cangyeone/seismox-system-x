@@ -19,6 +19,7 @@ def routers(role):
         result.append(import_module("backend.map_tiles").router)
     elif role == "review":
         result.append(import_module("backend.auth").router)
+        result.append(import_module("backend.http.science").router)
     return result
 
 

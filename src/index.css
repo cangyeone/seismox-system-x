@@ -2391,3 +2391,12 @@ summary {
 .user-management > [role] { margin: 12px 22px; }
 .access-panel code { overflow-wrap: anywhere; }
 @media (max-width: 480px) { .account-row { align-items: flex-start; flex-direction: column; } }
+
+/* Scientific review and training controls share responsive field sizing. */
+.science-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin: .75rem 0; }
+.science-toolbar label { display: grid; gap: .4rem; flex: 1 1 220px; min-width: 0; }
+.science-toolbar select, .science-panel select, .science-panel input { width: 100%; min-width: 0; }
+.science-panel { border-top: 1px solid var(--border); margin-top: 1rem; padding: 1rem; min-width: 0; }
+.science-panel > label { display: grid; gap: .4rem; margin: .75rem 0; }
+.science-training-panel > :not(.panel-head) { margin-left: 1rem; margin-right: 1rem; }
+.science-training-panel > .table-scroll { margin-bottom: 1rem; }

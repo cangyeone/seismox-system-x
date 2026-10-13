@@ -36,9 +36,11 @@ def snapshot():
             )
         ]
     from .edge.cluster_status import snapshot as cluster_snapshot
+    from .hot_waveforms import status as hot_status
 
     return {
         "stream_cluster": cluster_snapshot(),
+        "hot_waveforms": hot_status(),
         "contracts": {"database": 1, "queue": 1, "objects": 1, "scientific_inputs": 1},
         "database": {"backend": database().name, "distributed": database().distributed},
         "queue": {

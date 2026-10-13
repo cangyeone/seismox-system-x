@@ -1,5 +1,6 @@
 import MagnitudePanel from "./MagnitudePanel";
 import LocationResult from "./LocationResult";
+import SciencePanel from "./SciencePanel";
 import { useAdmin } from "./auth";
 import { useEffect, useState } from "react";
 import {
@@ -153,7 +154,11 @@ export default function EventDetail({
                           className="text-button"
                           onClick={() => admin && setPick(p)}
                         >
-                          {p.method === "manual" ? "人工" : "PNSN"}
+                          {p.method === "manual"
+                            ? "人工"
+                            : p.method.startsWith("fine-")
+                              ? "精修"
+                              : "PNSN"}
                           {admin ? " · 修改" : ""}
                         </button>
                       </td>
@@ -227,6 +232,14 @@ export default function EventDetail({
             </span>
           </div>
           {admin && <LocationResult provenance={event.provenance} />}
+          <SciencePanel
+            event={event}
+            admin={Boolean(admin)}
+            onChanged={() => {
+              load();
+              onChange();
+            }}
+          />
           {!admin && (
             <dl className="public-location">
               <dt>发震时间 UTC</dt>

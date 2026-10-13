@@ -84,7 +84,7 @@ def recover_expired(con):
     ).fetchall()
     for row in rows:
         retry = (
-            row["kind"] in {"detect", "magnitude"}
+            row["kind"] in {"detect", "magnitude", "quality"}
             and row["attempts"] is not None
             and row["attempts"] < settings.worker_max_attempts
         )
@@ -104,7 +104,7 @@ def recover_expired(con):
 
 def claim_next(owner, kinds=None):
     if kinds is not None and (
-        not kinds or set(kinds) - {"detect", "relocate", "magnitude", "sync"}
+        not kinds or set(kinds) - {"detect", "relocate", "magnitude", "sync", "quality", "refine", "dataset", "train"}
     ):
         raise ValueError("Unknown scientific task kind")
     with connect() as con:

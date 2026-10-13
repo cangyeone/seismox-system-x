@@ -446,6 +446,8 @@ def detect(job_id, data, progress):
                 from .magnitudes import after_location
 
                 after_location(db, eid, data["_configuration"])
+                from .science.requests import request_updates
+                request_updates(db, eid, data["_configuration"], refine=True)
             ids.append(eid)
     return {
         "events": ids,
@@ -543,6 +545,7 @@ def relocate(job_id, data, progress):
             max(b - a for a, b in zip(azimuths, azimuths[1:] + [azimuths[0] + 360])), 2
         )
         provenance = json.loads(current["provenance"] or "{}")
+        provenance.pop("location_stale", None)
         provenance.update(
             relocation_run=job_id,
             configuration=data["_configuration"],

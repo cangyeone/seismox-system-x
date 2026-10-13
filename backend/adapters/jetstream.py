@@ -28,7 +28,9 @@ async def session():
     js = nc.jetstream(timeout=3)
     try:
         try:
-            await js.stream_info(STREAM)
+            info = await js.stream_info(STREAM)
+            if info.config.num_replicas != settings.nats_replicas:
+                raise ValueError("JetStream replica mismatch; migrate the stream explicitly before starting")
         except NotFoundError:
             await js.add_stream(
                 config=StreamConfig(
@@ -41,7 +43,7 @@ async def session():
                     discard=DiscardPolicy.NEW,
                     retention=RetentionPolicy.WORK_QUEUE,
                     duplicate_window=120,
-                    num_replicas=1,
+                    num_replicas=settings.nats_replicas,
                 )
             )
     except BaseException:

@@ -203,6 +203,13 @@ class ArchiveBatch:
                     "seismicx.waveform.ready",
                     {"indexes": indexes, "segments": checksums},
                 )
+        from ..hot_waveforms import publish_committed
+
+        try:
+            publish_committed(trace for traces in self.traces.values() for trace in traces)
+        except Exception:
+            # Optional cache allocation/thread failure cannot change a committed batch.
+            pass
         self.traces.clear()
         self.raw.clear()
         self.station_ids.clear()

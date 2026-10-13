@@ -6,6 +6,13 @@ from .policy import access_for
 
 # Keyed by handler, so multiple verbs still share the same domain contract.
 DESCRIPTIONS = {
+    "science_status":"管理员科学模块状态：候选/批准的模型及独立验证指标、有界共享波形缓存占用、待分发科学请求。不加载模型。",
+    "science_job":"提交独立 quality/refine 任务。需要当前事件版本，202 返回任务 ID；精修仅限候选事件，不修改人工震相。结果在事件 science 字段和任务详情读取。",
+    "label_event":"人工确认事件类型及依据；更新事件版本，标签与审计同事务。unknown/earthquake/blast/noise/landslide/other；旧版本409。分类不代表风险结论。",
+    "science_datasets":"列出最多100个不可变训练集的ID、已复核事件数、人工震相数和分类事件数，不返回波形或存储引用。",
+    "export_dataset":"异步导出最多200个已复核事件、2000个人工震相。完整三分量窗口保存为不可变对象，记录事件与震相版本；并发修改使导出失败。",
+    "train_science":"独立离线训练任务：refinement CNN或classification波形特征softmax。按事件划分训练/验证，不自动启用模型。数据不足明确失败。",
+    "approve_science_model":"显式批准达到独立验证门槛的候选模型，并记录审计。批准不代表启用；在 science 配置中选择模型ID后才进入新任务。",
     "pipeline_status": "管理员流水线状态：DB/queue/storage 后端及契约版本、采集文件保护数、本地/外部存储占用及归档状态、缺测补取台账摘要/最近20条未完成区间、最多100条活动科学任务租约；stream_cluster 包含计算节点、分片租约覆盖数、共享进度和关联重试摘要，不返回连接地址、凭证或本机路径。",
     "monitoring": "管理员告警面板：Prometheus pending/firing 规则、Alertmanager 活跃数和依赖状态；仅固定地址只读访问，不开放通用代理。",
     "health": "进程存活：status/time/version；公网网关另返回 module=display。不能代表数据新鲜度。",
@@ -18,7 +25,7 @@ DESCRIPTIONS = {
     "list_stations": "台站数组：id,network,station,location,channel,latitude,longitude,elevation_m,name,provider,enabled,last_sample,last_received,latency_s,status,error。状态 disabled/online/stale/waiting。",
     "add_station": "创建台站并审计，返回台站字段及 id/updated_at；id=网络.台站.位置。重复 409。",
     "edit_station": "全量提交 StationInput，虽为 PATCH 仍需必填字段。返回 id 和提交字段；不能修改标识，修改与审计同一事务。",
-    "list_events": "分页目录：{items:[Event],total}，按 origin_time 降序；公开 provenance 仅保留科学来源。",
+    "list_events": "分页目录：{items:[Event],total}，按 origin_time 降序；quality/event_type 支持质量与类型筛选，仅使用版本匹配的评估或人工类型；公开 provenance 仅保留科学来源。",
     "create_event": "人工录入历史事件，返回 Event；id 前缀 manual:，source/status=manual。请求超时后先查询核对，不能盲目重放。",
     "export_catalog": "返回 CSV 文件或 QuakeML XML，筛选条件与目录相同；QuakeML 深度单位米，JSON Event.depth_km 单位千米。",
     "event_detail": "Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[]、无 picks.waveform_path；管理员可查看证据路径。",

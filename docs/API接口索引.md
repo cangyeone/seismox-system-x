@@ -177,6 +177,8 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 - `status`：query，可选，`{"type": "string", "default": "all", "title": "Status"}`
 - `q`：query，可选，`{"type": "string", "default": "", "title": "Q"}`
 - `monitored`：query，可选，`{"type": "boolean", "default": false, "title": "Monitored"}`
+- `quality`：query，可选，`{"enum": ["all", "pass", "needs_review", "insufficient"], "type": "string", "default": "all", "title": "Quality"}`
+- `event_type`：query，可选，`{"enum": ["all", "unknown", "earthquake", "blast", "noise", "landslide", "other"], "type": "string", "default": "all", "title": "Event Type"}`
 
 ## GET `/api/edge/status`
 
@@ -189,7 +191,7 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 
 模块 `api` · 权限 `public` · 操作 `list_events_api_events_get`
 
-分页目录：{items:[Event],total}，按 origin_time 降序；公开 provenance 仅保留科学来源。
+分页目录：{items:[Event],total}，按 origin_time 降序；quality/event_type 支持质量与类型筛选，仅使用版本匹配的评估或人工类型；公开 provenance 仅保留科学来源。
 
 - `q`：query，可选，`{"type": "string", "default": "", "title": "Q"}`
 - `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
@@ -197,6 +199,8 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 - `limit`：query，可选，`{"type": "integer", "maximum": 1000, "minimum": 1, "default": 200, "title": "Limit"}`
 - `offset`：query，可选，`{"type": "integer", "minimum": 0, "default": 0, "title": "Offset"}`
 - `monitored`：query，可选，`{"type": "boolean", "default": false, "title": "Monitored"}`
+- `quality`：query，可选，`{"enum": ["all", "pass", "needs_review", "insufficient"], "type": "string", "default": "all", "title": "Quality"}`
+- `event_type`：query，可选，`{"enum": ["all", "unknown", "earthquake", "blast", "noise", "landslide", "other"], "type": "string", "default": "all", "title": "Event Type"}`
 
 ## POST `/api/events`
 
@@ -249,6 +253,25 @@ Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 - JSON 请求体：`#/components/schemas/LocationInput`
+
+## PUT `/api/events/{eid}/science/label`
+
+模块 `review` · 权限 `admin` · 操作 `label_event_api_events__eid__science_label_put`
+
+人工确认事件类型及依据；更新事件版本，标签与审计同事务。unknown/earthquake/blast/noise/landslide/other；旧版本409。分类不代表风险结论。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/LabelInput`
+
+## POST `/api/events/{eid}/science/{kind}`
+
+模块 `review` · 权限 `admin` · 操作 `science_job_api_events__eid__science__kind__post`
+
+提交独立 quality/refine 任务。需要当前事件版本，202 返回任务 ID；精修仅限候选事件，不修改人工震相。结果在事件 science 字段和任务详情读取。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- `kind`：path，必填，`{"enum": ["quality", "refine"], "type": "string", "title": "Kind"}`
+- JSON 请求体：`#/components/schemas/VersionInput`
 
 ## GET `/api/health`
 
@@ -331,6 +354,44 @@ PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联
 
 数据库可读：status=ready,time；失败为 503。外部数据源和模型不可用不阻止就绪。
 
+
+## GET `/api/science`
+
+模块 `review` · 权限 `admin` · 操作 `science_status_api_science_get`
+
+管理员科学模块状态：候选/批准的模型及独立验证指标、有界共享波形缓存占用、待分发科学请求。不加载模型。
+
+
+## GET `/api/science/datasets`
+
+模块 `review` · 权限 `admin` · 操作 `science_datasets_api_science_datasets_get`
+
+列出最多100个不可变训练集的ID、已复核事件数、人工震相数和分类事件数，不返回波形或存储引用。
+
+
+## POST `/api/science/datasets`
+
+模块 `review` · 权限 `admin` · 操作 `export_dataset_api_science_datasets_post`
+
+异步导出最多200个已复核事件、2000个人工震相。完整三分量窗口保存为不可变对象，记录事件与震相版本；并发修改使导出失败。
+
+- JSON 请求体：`#/components/schemas/DatasetInput`
+
+## POST `/api/science/models/{mid}/approve`
+
+模块 `review` · 权限 `admin` · 操作 `approve_science_model_api_science_models__mid__approve_post`
+
+显式批准达到独立验证门槛的候选模型，并记录审计。批准不代表启用；在 science 配置中选择模型ID后才进入新任务。
+
+- `mid`：path，必填，`{"type": "string", "title": "Mid"}`
+
+## POST `/api/science/train`
+
+模块 `review` · 权限 `admin` · 操作 `train_science_api_science_train_post`
+
+独立离线训练任务：refinement CNN或classification波形特征softmax。按事件划分训练/验证，不自动启用模型。数据不足明确失败。
+
+- JSON 请求体：`#/components/schemas/TrainInput`
 
 ## GET `/api/settings`
 

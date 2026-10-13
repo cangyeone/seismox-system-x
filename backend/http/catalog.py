@@ -11,6 +11,7 @@ from ..config import settings
 from ..db import rows, one, now, state
 from .common import require_event
 from ..version import VERSION
+from ..science.catalog_filter import QualityFilter, TypeFilter, clause
 
 router = APIRouter()
 
@@ -196,6 +197,8 @@ def list_events(
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     monitored: bool = False,
+    quality: QualityFilter = "all",
+    event_type: TypeFilter = "all",
 ):
     sql, values = "SELECT * FROM events WHERE 1=1", []
     if q:
@@ -209,6 +212,9 @@ def list_events(
         values.append(status)
     if monitored:
         sql += " AND monitored=1"
+    extra, criteria = clause(quality, event_type)
+    sql += extra
+    values.extend(criteria)
     total = one("SELECT COUNT(*) AS n FROM (" + sql + ")", values)["n"]
     return {
         "items": [
@@ -229,6 +235,8 @@ def export_catalog(
     status: str = "all",
     q: str = "",
     monitored: bool = False,
+    quality: QualityFilter = "all",
+    event_type: TypeFilter = "all",
 ):
     if format not in ("csv", "quakeml"):
         raise HTTPException(422, "格式必须是 csv 或 quakeml")
@@ -244,6 +252,9 @@ def export_catalog(
         params.extend([f"%{q}%", f"%{q}%"])
     if monitored:
         sql += " AND monitored=1"
+    extra, criteria = clause(quality, event_type)
+    sql += extra
+    params.extend(criteria)
     events = rows(sql + " ORDER BY origin_time", params)
     if format == "csv":
         fields = [
@@ -374,6 +385,9 @@ def event_detail(eid: str, request: Request):
     event["stations"] = [
         s for i, s in enumerate(ordered) if i < 32 or s["id"] in picked
     ]
+    from ..science.requests import detail
+
+    event["science"] = detail(eid, public=not bool(request.state.admin))
     return event
 
 

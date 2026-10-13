@@ -51,6 +51,37 @@ export interface Quake {
   stations?: Station[];
   audit?: { id: number; reason: string; created_at: string }[];
   alternate_reports?: Quake[];
+  science?: {
+    label?: { label: string; stale: boolean };
+    quality?: {
+      status: string;
+      stale: boolean;
+      checks: {
+        name: string;
+        value: number | string[] | null;
+        status: string;
+      }[];
+      classification: {
+        label: string;
+        source: string;
+        probability: number | null;
+        suggested_label?: string;
+      };
+    };
+    refinement?: {
+      count: number;
+      method: string;
+      applied?: boolean;
+      stale: boolean;
+      proposals?: {
+        pick_id: string;
+        accepted: boolean;
+        time: string;
+        shift_s: number;
+        snr: number;
+      }[];
+    };
+  };
 }
 export interface Overview {
   platform_name: string;

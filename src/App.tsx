@@ -108,6 +108,8 @@ export default function App() {
     [query, setQuery] = useState(""),
     [source, setSource] = useState("all"),
     [status, setStatus] = useState("all"),
+    [qualityFilter, setQualityFilter] = useState("all"),
+    [eventType, setEventType] = useState("all"),
     [selectedStations, setSelectedStations] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
     [clock, setClock] = useState(new Date()),
@@ -119,7 +121,7 @@ export default function App() {
     try {
       const [e, s, o, j] = await Promise.all([
         api<{ items: Quake[]; total: number }>(
-          `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}`,
+          `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}&quality=${qualityFilter}&event_type=${eventType}`,
         ),
         api<Station[]>("/stations"),
         api<Overview>("/overview"),
@@ -135,7 +137,7 @@ export default function App() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [page, query, source, status, offset, admin]);
+  }, [page, query, source, status, offset, admin, qualityFilter, eventType]);
   useEffect(() => {
     reload();
     const timer = setInterval(reload, 8000);
@@ -379,7 +381,7 @@ export default function App() {
                         className="primary"
                         onClick={() =>
                           download(
-                            `/catalog/export?monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
+                            `/catalog/export?monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&quality=${qualityFilter}&event_type=${eventType}`,
                             "seismicx-catalog.csv",
                           ).catch((e) => setError(e.message))
                         }
@@ -390,7 +392,7 @@ export default function App() {
                       <button
                         onClick={() =>
                           download(
-                            `/catalog/export?format=quakeml&monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}`,
+                            `/catalog/export?format=quakeml&monitored=${page === "history"}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&quality=${qualityFilter}&event_type=${eventType}`,
                             "seismicx-catalog.xml",
                           ).catch((e) => setError(e.message))
                         }
@@ -437,6 +439,35 @@ export default function App() {
                         </select>
                       )}
                       <span>共 {total} 个事件</span>
+                      <select
+                        aria-label="目录质量筛选"
+                        value={qualityFilter}
+                        onChange={(e) => {
+                          setQualityFilter(e.target.value);
+                          setOffset(0);
+                        }}
+                      >
+                        <option value="all">全部质量</option>
+                        <option value="pass">通过自动门槛</option>
+                        <option value="needs_review">质量需复核</option>
+                        <option value="insufficient">台站证据不足</option>
+                      </select>
+                      <select
+                        aria-label="事件类型筛选"
+                        value={eventType}
+                        onChange={(e) => {
+                          setEventType(e.target.value);
+                          setOffset(0);
+                        }}
+                      >
+                        <option value="all">全部类型</option>
+                        <option value="unknown">未分类</option>
+                        <option value="earthquake">地震</option>
+                        <option value="blast">爆破</option>
+                        <option value="noise">噪声</option>
+                        <option value="landslide">滑坡相关事件</option>
+                        <option value="other">其他</option>
+                      </select>
                     </div>
                     <section className="panel">
                       <CatalogTable events={events} onSelect={onSelect} />

@@ -80,8 +80,11 @@ def read_samples(station, start, stop, rate=100, native=False, origin=0):
             )
             width = stop - start
             return read_samples(station, first, first + width, rate, native, origin)
-    stream = Stream()
-    for item in files:
+    from ..hot_waveforms import read_stream
+
+    cached = read_stream(station, begin, finish)
+    stream = cached if cached is not None else Stream()
+    for item in ([] if cached is not None else files):
         try:
             stream += read_waveform(
                 item["path"], starttime=UTCDateTime(begin), endtime=UTCDateTime(finish)

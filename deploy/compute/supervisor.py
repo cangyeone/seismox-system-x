@@ -21,7 +21,15 @@ def main():
     parser.add_argument(
         "--services",
         nargs="+",
-        choices=["edge", "edge-association", "worker", "magnitude"],
+        choices=[
+            "edge",
+            "edge-association",
+            "worker",
+            "magnitude",
+            "quality",
+            "refinement",
+            "training",
+        ],
         default=["edge", "worker"],
     )
     parser.add_argument("--workers", type=int, default=1)
@@ -34,6 +42,9 @@ def main():
         "edge-association": "backend.edge.stream_association",
         "worker": "backend.worker",
         "magnitude": "backend.worker",
+        "quality": "backend.worker",
+        "refinement": "backend.worker",
+        "training": "backend.worker",
     }
     commands = {}
     for name in dict.fromkeys(args.services):
@@ -51,15 +62,20 @@ def main():
                     "relocate",
                     "sync",
                 ]
-        elif name == "magnitude":
+        elif name in {"magnitude", "quality", "refinement", "training"}:
             commands[name] = [
                 sys.executable,
                 "-m",
                 modules[name],
                 "--id",
-                "magnitude",
+                name,
                 "--kinds",
-                "magnitude",
+                *{
+                    "magnitude": ["magnitude"],
+                    "quality": ["quality"],
+                    "refinement": ["refine"],
+                    "training": ["dataset", "train"],
+                }[name],
             ]
         else:
             commands[name] = [sys.executable, "-m", modules[name]]

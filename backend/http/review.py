@@ -88,6 +88,8 @@ def edit_event(eid: str, data: EventEdit):
         audit(
             db, "event", eid, old, {**value, "version": data.version + 1}, data.reason
         )
+        from ..science.requests import request_updates
+        request_updates(db,eid)
     return require_event(eid)
 
 
@@ -112,6 +114,8 @@ def add_pick(eid: str, data: PickInput):
             (now(), eid),
         )
         audit(db, "pick", pid, None, data.model_dump(), data.reason)
+        from ..science.requests import request_updates
+        request_updates(db,eid)
     return {"id": pid}
 
 
@@ -134,6 +138,8 @@ def edit_pick(pid: str, data: PickInput):
             (now(), old["event_id"]),
         )
         audit(db, "pick", pid, old, data.model_dump(), data.reason)
+        from ..science.requests import request_updates
+        request_updates(db,old["event_id"])
     return {"id": pid}
 
 
@@ -155,6 +161,8 @@ def remove_pick(
             (old["event_id"],),
         )
         audit(db, "event", old["event_id"], old, None, "删除震相: " + reason)
+        from ..science.requests import request_updates
+        request_updates(db,old["event_id"])
     return {"deleted": pid}
 
 

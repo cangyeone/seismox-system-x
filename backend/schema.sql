@@ -121,3 +121,26 @@ CREATE TABLE IF NOT EXISTS association_cursors (
  group_id TEXT PRIMARY KEY, end_time REAL NOT NULL, updated_at REAL NOT NULL,
  retry_after REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, error TEXT);
 CREATE INDEX IF NOT EXISTS realtime_station_time ON realtime_picks(station_id,time);
+
+CREATE TABLE IF NOT EXISTS science_requests (
+ id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id), kind TEXT NOT NULL,
+ event_version INTEGER NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS event_assessments (
+ event_id TEXT PRIMARY KEY REFERENCES events(id), event_version INTEGER NOT NULL,
+ report TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS phase_refinements (
+ event_id TEXT PRIMARY KEY REFERENCES events(id), event_version INTEGER NOT NULL,
+ report TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS event_labels (
+ event_id TEXT PRIMARY KEY REFERENCES events(id), event_version INTEGER NOT NULL,
+ label TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS training_datasets (
+ id TEXT PRIMARY KEY, manifest TEXT NOT NULL, summary TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS science_models (
+ id TEXT PRIMARY KEY, target TEXT NOT NULL, artifact TEXT NOT NULL, manifest TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'candidate', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS science_request_event ON science_requests(event_id,kind);
+CREATE TABLE IF NOT EXISTS event_science_index (
+ event_id TEXT PRIMARY KEY REFERENCES events(id), event_version INTEGER NOT NULL,
+ quality TEXT NOT NULL, label TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS event_science_quality ON event_science_index(quality,label);

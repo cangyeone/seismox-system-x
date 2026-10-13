@@ -275,8 +275,11 @@ def waveforms_view(station, start, end, max_points=1200):
         "SELECT path FROM waveform_files WHERE station_id=? AND end>=? AND start<=? ORDER BY start LIMIT 500",
         (station["id"], start, end),
     )
-    stream = Stream()
-    for item in files:
+    from .hot_waveforms import read_stream
+
+    cached = read_stream(station, float(UTCDateTime(start)), float(UTCDateTime(end)))
+    stream = cached if cached is not None else Stream()
+    for item in [] if cached is not None else files:
         from .storage_refs import read_waveform
 
         try:

@@ -11,6 +11,10 @@ class Settings(BaseSettings):
         env_prefix="SEISMICX_", env_file=ROOT / ".env", extra="ignore"
     )
     data_dir: Path = ROOT / "runtime"
+    hot_waveform_enabled: bool = False
+    hot_waveform_samples: int = Field(default=32768, ge=1024, le=131072)
+    hot_waveform_max_mb: int = Field(default=256, ge=1, le=4096)
+    nats_replicas: int = Field(default=1, ge=1, le=3)
     skill_dir: Path = ROOT / "external/seismicx-catalog"
     bayes_location_dir: Path = ROOT / "external/bayes_location"
     database_url: str = ""  # Secret DSN; never returned by APIs.

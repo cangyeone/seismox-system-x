@@ -17,6 +17,13 @@ def process_one(owner=None, service_name="worker", kinds=None):
         return False
     job, claim = found
     stop = threading.Event()
+    progress_ttl = (
+        180
+        if job["kind"] in {"quality", "refine"}
+        else 300
+        if job["kind"] in {"dataset", "train"}
+        else 3600
+    )
 
     def heartbeat():
         while not stop.wait(settings.worker_lease_seconds / 3):
@@ -28,9 +35,22 @@ def process_one(owner=None, service_name="worker", kinds=None):
 
     lease_thread = threading.Thread(target=heartbeat, daemon=True)
     lease_thread.start()
-    beat(service_name, ttl=3600, phase="processing", job=job["id"], owner=claim.owner)
+    beat(
+        service_name,
+        ttl=progress_ttl,
+        phase="processing",
+        job=job["id"],
+        owner=claim.owner,
+    )
 
     def progress(message):
+        beat(
+            service_name,
+            ttl=progress_ttl,
+            phase="processing",
+            job=job["id"],
+            owner=claim.owner,
+        )
         with connect() as con:
             fence(con, claim)
             con.execute(
@@ -44,6 +64,15 @@ def process_one(owner=None, service_name="worker", kinds=None):
                 from .sources import sync_all
 
                 result = sync_all()
+            elif job["kind"] in {"quality", "refine", "dataset", "train"}:
+                from .science import quality, refinement, datasets, training
+
+                result = {
+                    "quality": quality.run,
+                    "refine": refinement.run,
+                    "dataset": datasets.export,
+                    "train": training.run,
+                }[job["kind"]](job["id"], json.loads(job["payload"]), progress)
             else:
                 from .algorithms import detect, relocate, magnitude
 
@@ -52,6 +81,15 @@ def process_one(owner=None, service_name="worker", kinds=None):
                     "relocate": relocate,
                     "magnitude": magnitude,
                 }[job["kind"]](job["id"], json.loads(job["payload"]), progress)
+                if job["kind"] in {"relocate", "magnitude"}:
+                    from .science.requests import request_updates
+
+                    payload = json.loads(job["payload"])
+                    with connect() as con:
+                        fence(con, claim)
+                        request_updates(
+                            con, payload["event_id"], payload.get("_configuration")
+                        )
             from .storage_refs import archive_run
 
             manifest = archive_run(workdir(job["id"]))
@@ -99,7 +137,18 @@ def main():
         "--id", default="", help="Distinct local process slot, e.g. worker-2"
     )
     parser.add_argument(
-        "--kinds", nargs="+", choices=["detect", "relocate", "magnitude", "sync"]
+        "--kinds",
+        nargs="+",
+        choices=[
+            "detect",
+            "relocate",
+            "magnitude",
+            "sync",
+            "quality",
+            "refine",
+            "dataset",
+            "train",
+        ],
     )
     args = parser.parse_args()
     init_db()
@@ -115,6 +164,9 @@ def main():
                     from .magnitudes import dispatch
 
                     dispatch()
+                from .science.requests import dispatch as science_dispatch
+
+                science_dispatch(args.kinds or ("quality", "refine"))
                 if not process_one(owner, args.id or "worker", args.kinds):
                     time.sleep(1)
             except STORAGE_ERRORS:

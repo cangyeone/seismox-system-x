@@ -12,7 +12,7 @@ def service_for(path, method="GET"):
         r"/api/broadcast/events/[^/]+/waves", path
     ):
         return "waveforms"
-    if path.startswith(("/api/auth/", "/api/settings", "/api/jobs")):
+    if path.startswith(("/api/auth/", "/api/settings", "/api/jobs", "/api/science")):
         return "review"
     if method not in {"GET", "HEAD", "OPTIONS"} and (
         path.startswith(("/api/events", "/api/picks", "/api/stations"))

@@ -8,6 +8,7 @@ import Users from "./Users";
 import type { AdminSession } from "./auth";
 import Monitoring from "./Monitoring";
 import StorageStatus from "./StorageStatus";
+import TrainingPanel from "./TrainingPanel";
 import { useEffect, useState } from "react";
 import { api, time, setCSRF } from "./api";
 import { Badge } from "./ui";
@@ -57,6 +58,12 @@ interface Config {
 }
 const sections = [
   [
+    "science",
+    "震相精修与目录质量",
+    "精修作为独立任务执行，默认仅生成建议。模型需先通过独立验证并批准；自动质量门槛不会代替人工确认。",
+    "ScienceConfig",
+  ],
+  [
     "picking",
     "连续滑窗与批量拾取",
     "PNSN v3 · 默认每新增 1024 点触发一次，输入 10240 点三分量。原始与差分分支批量计算，重叠区按最高概率保留，退出重叠区并完成相邻峰抑制后才固定。",
@@ -100,6 +107,18 @@ const sections = [
   ],
 ];
 const labels: Record<string, string> = {
+  refinement_enabled: "自动提交震相精修",
+  refinement_method: "精修方法",
+  refinement_model_id: "已批准的精修模型 ID",
+  refinement_apply: "应用自动精修建议（之后需重新定位）",
+  refinement_max_shift_s: "最大到时调整 / 秒",
+  refinement_min_snr: "精修最小信噪比",
+  quality_min_stations: "目录最少有效台站",
+  quality_min_picks: "目录最少震相数",
+  quality_max_rms_s: "目录最大残差 RMS / 秒",
+  quality_max_azimuth_gap: "目录最大方位角空缺 / 度",
+  classification_model_id: "已批准的事件分类模型 ID",
+  classification_min_probability: "事件分类最低模型概率",
   ...locationLabels,
   auto_enabled: "定位后自动计算 ML",
   region: "ML 区域修正曲线",
@@ -307,6 +326,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
       )}
       <Monitoring />
       <StorageStatus />
+      <TrainingPanel />
       {draft && config && (
         <form
           className="admin-settings"

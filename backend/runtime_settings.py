@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from .config import settings
 from .storage_policy import StoragePolicy
 from .magnitude_config import Magnitude
+from .science_config import ScienceConfig
 from .db import transaction_lock, connect, state, audit, now
 
 
@@ -223,6 +224,7 @@ class System(StrictModel):
 
 
 class RuntimeConfig(StrictModel):
+    science: ScienceConfig = Field(default_factory=ScienceConfig)
     storage: StoragePolicy = Field(default_factory=StoragePolicy)
     picking: Picking = Field(default_factory=Picking)
     phase: Phase = Field(default_factory=Phase)
@@ -258,6 +260,9 @@ def refresh():
 
 
 def save(data: UpdateConfig, username):
+    from .science.models import validate_selection
+
+    validate_selection(data.config.science.model_dump())
     if data.config.location.method == "bayes":
         from .location.registry import resolve
 
@@ -275,7 +280,7 @@ def save(data: UpdateConfig, username):
         if old["revision"] != data.revision:
             raise HTTPException(409, "配置已被其他会话修改，请重新载入后保存")
         updated_config = data.config.model_dump()
-        for group in ("storage", "picking", "magnitude"):
+        for group in ("storage", "picking", "magnitude", "science"):
             if group not in data.config.model_fields_set and group in old["config"]:
                 updated_config[group] = old["config"][group]
         result = {
