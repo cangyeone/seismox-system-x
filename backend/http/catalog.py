@@ -65,6 +65,19 @@ def public_status(value):
     }
 
 
+def worker_status():
+    from ..liveness import read, expired
+
+    result = public_status(state("worker")) or {}
+    lease = read("worker")
+    if lease is not None:
+        active = not expired(lease, lease.get("pid"))
+        # Stateless workers publish progress leases, including during long jobs.
+        # Their legacy database heartbeat is no longer the liveness authority.
+        result.update(ok=active, heartbeat=now() if active else None)
+    return result or None
+
+
 @router.get("/api/health")
 def health():
     return {"status": "ok", "time": now(), "version": VERSION}
@@ -131,7 +144,7 @@ def overview():
             "stations": public_status(state("source:stations")),
         },
         "collector": public_status(state("collector")),
-        "worker": public_status(state("worker")),
+        "worker": worker_status(),
         "time": now(),
     }
 
@@ -164,19 +177,20 @@ async def broadcast_brief(eid: str, request: Request):
 @router.get("/api/stations")
 def list_stations():
     result = rows("SELECT * FROM stations ORDER BY enabled DESC,network,station")
+    clock = datetime.now(timezone.utc)
     for s in result:
         s["error"] = "采集暂不可用" if s["error"] else None
-        s["latency_s"] = (
-            max(
-                0,
-                (
-                    datetime.now(timezone.utc)
-                    - datetime.fromisoformat(s["last_sample"].replace("Z", "+00:00"))
-                ).total_seconds(),
-            )
+        delta = (
+            (
+                clock - datetime.fromisoformat(s["last_sample"].replace("Z", "+00:00"))
+            ).total_seconds()
             if s["last_sample"]
             else None
         )
+        future = delta is not None and delta < -30
+        s["latency_s"] = max(0, delta) if delta is not None and not future else None
+        if future:
+            s["error"] = "采样时间超前，请检查台站时钟"
         s["status"] = (
             "disabled"
             if not s["enabled"]

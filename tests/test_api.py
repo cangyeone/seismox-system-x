@@ -124,6 +124,46 @@ def test_inventory_is_not_live_and_historical_reads_do_not_change_status(client)
     assert client.get("/api/stations").json()[0]["last_sample"] is None
 
 
+def test_future_station_clock_cannot_look_online_or_improve_network_latency(client):
+    from datetime import datetime, timezone, timedelta
+    from backend.db import connect
+
+    s = station(client)
+    future = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+    with connect() as con:
+        con.execute("UPDATE stations SET last_sample=? WHERE id=?", (future, s["id"]))
+    item = client.get("/api/stations").json()[0]
+    assert item["status"] != "online" and item["latency_s"] is None
+    assert "时钟" in item["error"]
+    overview = client.get("/api/overview").json()
+    assert overview["online"] == 0 and overview["latency_s"] is None
+    assert item["last_sample"] == future  # Scientific input remains unchanged.
+    with connect() as con:
+        con.execute(
+            "UPDATE stations SET last_sample=? WHERE id=?",
+            ((datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat(), s["id"]),
+        )
+    assert client.get("/api/stations").json()[0]["status"] == "online"
+
+
+def test_overview_uses_worker_progress_lease_instead_of_stale_database_heartbeat(client):
+    from datetime import datetime, timezone
+    from backend.db import state
+    from backend.liveness import beat
+
+    state("worker", {"heartbeat": "2000-01-01T00:00:00Z"})
+    beat("worker", ttl=3600, phase="processing", owner="private-owner")
+    worker = client.get("/api/overview").json()["worker"]
+    assert worker["ok"] is True
+    stamp = datetime.fromisoformat(worker["heartbeat"].replace("Z", "+00:00"))
+    assert (datetime.now(timezone.utc) - stamp).total_seconds() < 5
+    assert "private-owner" not in str(worker)
+    beat("worker", ttl=-1)
+    state("worker", {"heartbeat": datetime.now(timezone.utc).isoformat()})
+    worker = client.get("/api/overview").json()["worker"]
+    assert worker["ok"] is False and worker["heartbeat"] is None
+
+
 def test_invalid_inputs_and_queue_limits(client, monkeypatch):
     invalid = client.post(
         "/api/events",
