@@ -14,16 +14,58 @@ import secrets
 import shlex
 import shutil
 import subprocess
+import tempfile
 import time
+from contextlib import contextmanager
 
 
 def run(args, **kw):
     return subprocess.run([str(a) for a in args], check=True, timeout=7200, **kw)
 
 
+def write_status(root, value):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=root, prefix=".status-", delete=False
+        ) as handle:
+            temporary = Path(handle.name)
+            json.dump(value, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(root / "status.json")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def record_failure(root):
+    try:
+        yield
+    except BlockingIOError:
+        # Another backup owns the lock; do not overwrite its status.
+        raise
+    except Exception as exc:
+        try:
+            previous = json.loads((root / "status.json").read_text())
+        except (OSError, ValueError):
+            previous = {}
+        write_status(
+            root,
+            {
+                **previous,
+                "ok": False,
+                "checked_at": time.time(),
+                "error": type(exc).__name__,
+            },
+        )
+        raise
+
+
 def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (root / "backup.lock").open("a") as lock:
+    with (root / "backup.lock").open("a") as lock, record_failure(root):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         key = root / "restic-password"
         if not key.exists():
@@ -199,13 +241,13 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             shutil.rmtree(stage / "snapshot")
         value = {
             "ok": True,
+            "checked_at": time.time(),
             "last_success": time.time(),
             "snapshot": existing,
             "repository": str(root / "repository"),
             "full_backup": full,
         }
-        (root / "status.json").write_text(json.dumps(value))
-        (root / "status.json").chmod(0o600)
+        write_status(root, value)
         return value
 
 

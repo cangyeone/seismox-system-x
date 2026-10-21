@@ -1712,7 +1712,7 @@
   "info": {
     "description": "SeismicX 模块接口契约。请求模型自动生成；动态返回结构见每个操作说明与 docs/API开发手册.md。",
     "title": "SeismicX 自动编目平台",
-    "version": "3.8.0"
+    "version": "3.8.1"
   },
   "openapi": "3.1.0",
   "paths": {
