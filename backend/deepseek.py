@@ -21,7 +21,7 @@ def credential():
     )
 
 
-async def complete(messages, output, model, *, json_object=False):
+async def complete(messages, output, model, *, json_object=False, timeout=90):
     key = credential()
     if not key:
         raise ValueError("尚未配置 DeepSeek 服务端密钥")
@@ -34,7 +34,7 @@ async def complete(messages, output, model, *, json_object=False):
     }
     if json_object:
         data["response_format"] = {"type": "json_object"}
-    async with httpx.AsyncClient(timeout=90, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         response = await client.post(
             DEEPSEEK_API + "/chat/completions",
             headers={"Authorization": "Bearer " + key},

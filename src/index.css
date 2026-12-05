@@ -12,8 +12,7 @@
   font-synthesis: none;
   font-size: 13px;
 }
-:root,
-.broadcast-stage {
+:root {
   color-scheme: dark;
   --bg: #0c121b;
   --panel: #111c29;
@@ -324,21 +323,14 @@ small {
   padding-bottom: 44px;
 }
 .topbar {
-  min-height: 48px;
+  min-height: 38px;
   border-bottom: 1px solid var(--border);
   padding: 0 26px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   background: var(--surface-chrome);
   gap: 16px;
-}
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 .topbar-actions {
   display: flex;
@@ -1582,19 +1574,15 @@ summary {
 }
 @media (max-width: 640px) {
   .topbar {
-    height: 54px;
+    min-height: 38px;
     padding: 0 14px;
     gap: 8px;
   }
   .topbar button {
     padding: 6px 8px;
   }
-  .breadcrumb {
-    font-size: 10px;
-    gap: 5px;
-  }
   .topbar-actions {
-    gap: 0;
+    gap: 10px;
   }
   .statusbar {
     left: 0;
@@ -2497,3 +2485,25 @@ summary {
 .science-panel > label { display: grid; gap: .4rem; margin: .75rem 0; }
 .science-training-panel > :not(.panel-head) { margin-left: 1rem; margin-right: 1rem; }
 .science-training-panel > .table-scroll { margin-bottom: 1rem; }
+
+.home-event-brief {
+  margin-top: 12px;
+}
+.home-event-brief > p {
+  padding: 0 18px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.home-brief-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0 18px 14px;
+}
+.home-brief-sources a {
+  color: var(--teal);
+  font-size: 12px;
+  text-decoration: none;
+}
+.home-brief-sources a:hover { text-decoration: underline; }

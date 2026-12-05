@@ -43,7 +43,7 @@
 
 模块 `analysis` · 权限 `public` · 操作 `catalog_report_api_analysis_report_get`
 
-GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。
+GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。
 
 - `days`：query，可选，`{"type": "integer", "default": 7, "title": "Days"}`
 - `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
@@ -52,7 +52,7 @@ GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/f
 
 模块 `analysis` · 权限 `public` · 操作 `catalog_report_api_analysis_report_post`
 
-GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。
+GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。
 
 - `days`：query，可选，`{"type": "integer", "default": 7, "title": "Days"}`
 - `source`：query，可选，`{"type": "string", "default": "all", "title": "Source"}`
@@ -142,6 +142,14 @@ GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 
+## GET `/api/broadcast/events/{eid}/literature`
+
+模块 `api` · 权限 `public` · 操作 `event_literature_api_broadcast_events__eid__literature_get`
+
+按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+
 ## GET `/api/broadcast/events/{eid}/waves`
 
 模块 `waveforms` · 权限 `public` · 操作 `broadcast_waves_api_broadcast_events__eid__waves_get`
@@ -179,6 +187,13 @@ GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready
 - `monitored`：query，可选，`{"type": "boolean", "default": false, "title": "Monitored"}`
 - `quality`：query，可选，`{"enum": ["all", "pass", "needs_review", "insufficient"], "type": "string", "default": "all", "title": "Quality"}`
 - `event_type`：query，可选，`{"enum": ["all", "unknown", "earthquake", "blast", "noise", "landslide", "other"], "type": "string", "default": "all", "title": "Event Type"}`
+
+## GET `/api/dashboard`
+
+模块 `display` · 权限 `public` · 操作 `dashboard_api_dashboard_get`
+
+显示网关持有的最近公开监测数据。overview、stations、events 各自刷新。updated_at 按字段记录最近成功时间，delayed 列出当前延迟或未加载的字段。
+
 
 ## GET `/api/edge/status`
 

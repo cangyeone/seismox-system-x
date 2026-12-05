@@ -9,11 +9,13 @@ import {
   ExternalLink,
   Globe2,
   Maximize,
+  Moon,
   Pause,
   Pin,
   Play,
   Radio,
   Settings2,
+  Sun,
   Volume2,
   X,
 } from "lucide-react";
@@ -345,21 +347,31 @@ export default function BroadcastStage({
   controller: b,
   stations,
   onDetail,
+  theme,
+  onToggleTheme,
 }: {
   controller: BroadcastController;
   stations: Station[];
   onDetail: (e: Quake) => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }) {
   const [showSettings, setShowSettings] = useState(false),
     [fullscreenError, setFullscreenError] = useState("");
   const [layoutReset, setLayoutReset] = useState(0);
   const [compactPanel, setCompactPanel] = useState<string | null>(null);
+  const at = b.playlist.findIndex((e) => e.id === b.event?.id);
+  const next = b.mode === "tour" && !b.paused && b.playlist.length > 1
+    ? b.playlist[(at + 1) % b.playlist.length] : undefined;
+  const { brief, waves } = useEventMedia(b.event, next, b.settings);
+  const geology = brief?.geology || brief?.context?.geology;
+  const showGeology = b.settings.showGeology && (brief?.status !== "ready" || !!geology);
   useEffect(() => setCompactPanel(null), [b.event?.id]);
   const panels = [
     ["waves", "波形", b.settings.showWaves],
     ["events", "地震列表", b.settings.showEvents],
     ["ai", "AI 解读", b.settings.showAI],
-    ["context", "区域地质", b.settings.showGeology],
+    ["context", "区域地质", showGeology],
     ["science", "地震科普", b.settings.showScience],
     ["literature", "知识库", b.settings.showLiterature],
   ] as const;
@@ -376,12 +388,6 @@ export default function BroadcastStage({
     available[0]?.[0] ||
     "none";
   const root = useRef<HTMLDivElement>(null);
-  const at = b.playlist.findIndex((e) => e.id === b.event?.id);
-  const next =
-    b.mode === "tour" && !b.paused
-      ? b.playlist[(at + 1) % b.playlist.length]
-      : undefined;
-  const { brief, waves } = useEventMedia(b.event, next, b.settings);
   const context = brief?.context;
   const modelLabel =
     brief?.provider === "deepseek"
@@ -433,10 +439,13 @@ export default function BroadcastStage({
       />
       <header className="broadcast-header">
         <div className="broadcast-brand">
-          SEISMIC <b>X</b>
+          观澜 <span>SEISMIC X</span>
           <span>地震观测直播</span>
         </div>
         <div className="broadcast-header-right">
+          <button type="button" className="broadcast-theme-toggle" aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"} onClick={onToggleTheme}>
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
           <span className="broadcast-clock">
             UTC {time(new Date().toISOString())}
           </span>
@@ -544,7 +553,7 @@ export default function BroadcastStage({
                       ? brief.error
                       : brief?.status === "network_error"
                         ? brief.error
-                        : `${modelLabel}正在结合目录与公开区域资料生成解读。已确认的震情参数显示在左侧。`)}
+                        : "正在检索事件资料与区域文献…")}
                 </p>
                 {brief?.status !== "ready" && (
                   <div className="broadcast-model-progress">
@@ -562,7 +571,7 @@ export default function BroadcastStage({
                           : "解读按事件与模型缓存"}
                   </div>
                 )}
-                <SourceLinks sources={context?.sources.filter((s) => s.kind === "event") ?? []} />
+                <SourceLinks sources={context?.sources.filter((s) => ["event", "geology", "literature"].includes(s.kind)) ?? []} />
                 <footer>
                   <span>
                     {brief?.model || modelLabel}
@@ -570,11 +579,10 @@ export default function BroadcastStage({
                       ? ` · 预算 ${brief.total_budget} tokens`
                       : " · 基于目录与公开资料"}
                   </span>
-                  <small>AI 辅助解读 · 不作地震预测</small>
                 </footer>
               </FloatingCard>
             )}
-            {b.settings.showGeology && (
+            {showGeology && (
               <FloatingCard
                 id="context"
                 label="区域地质"
@@ -599,22 +607,15 @@ export default function BroadcastStage({
                 <div className="broadcast-context-block">
                   <h4>区域背景</h4>
                   <p>
-                    {brief?.geology ||
-                      context?.geology ||
-                      "正在查询震中周边的板块边界与当地公开资料。"}
+                    {geology || "正在检索区域构造资料…"}
                   </p>
                 </div>
                 {!!context?.sources.length && (
                   <SourceLinks
                     sources={context.sources.filter(
-                      (source) => ["geology", "place", "search"].includes(source.kind),
+                      (source) => ["geology", "place", "search", "literature"].includes(source.kind),
                     )}
                   />
-                )}
-                {!!context?.errors?.length && (
-                  <small className="broadcast-context-warning">
-                    {context.errors.join("；")}
-                  </small>
                 )}
               </FloatingCard>
             )}

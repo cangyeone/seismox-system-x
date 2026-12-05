@@ -1,11 +1,11 @@
 .broadcast-stage {
-  --broadcast-cyan: #4de2ce;
-  --broadcast-amber: #ffbd69;
+  --broadcast-cyan: var(--broadcast-light-accent, #4de2ce);
+  --broadcast-amber: var(--broadcast-light-warm, #ffbd69);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #e8f5fb;
-  background: #060d17;
+  color: var(--broadcast-light-ink, #e8f5fb);
+  background: var(--broadcast-light-canvas, #060d17);
   font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
   text-align: left;
   min-height: 850px;
@@ -48,8 +48,8 @@ body.broadcast-immersive #root > .app-shell {
   z-index: -3;
   background-image:
     radial-gradient(1px 1px at 21% 17%, #8bb6bd 90%, transparent),
-    radial-gradient(1px 1px at 77% 47%, #537c94 90%, transparent),
-    radial-gradient(1px 1px at 43% 91%, #4b6b84 90%, transparent),
+    radial-gradient(1px 1px at 77% 47%, var(--broadcast-light-raised, #537c94) 90%, transparent),
+    radial-gradient(1px 1px at 43% 91%, var(--broadcast-light-raised, #4b6b84) 90%, transparent),
     radial-gradient(1px 1px at 92% 82%, #83b4bd 90%, transparent);
   background-size:
     201px 211px,
@@ -69,7 +69,7 @@ body.broadcast-immersive #root > .app-shell {
     ),
     linear-gradient(
       0deg,
-      #060d17 1%,
+      var(--broadcast-light-canvas, #060d17) 1%,
       transparent 29%,
       transparent 80%,
       rgba(2, 9, 19, 0.63)
@@ -116,14 +116,14 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-clock {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 12px;
-  color: #a6c5d5;
+  color: var(--broadcast-light-ink, #a6c5d5);
   white-space: nowrap;
 }
 .broadcast-state {
   display: flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid #236576;
+  border: 1px solid var(--broadcast-light-rule, #236576);
   color: var(--broadcast-cyan);
   font-size: 12px;
   padding: 8px 12px;
@@ -141,7 +141,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-state.is-breaking {
   color: var(--broadcast-amber);
-  border-color: #a97c42;
+  border-color: var(--broadcast-light-rule, #a97c42);
 }
 .broadcast-state.is-breaking i {
   background: var(--broadcast-amber);
@@ -158,11 +158,11 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-event-index {
   font-size: 11px;
   letter-spacing: 1.2px;
-  color: #b3d2dc;
+  color: var(--broadcast-light-ink, #b3d2dc);
   margin-bottom: 14px;
 }
 .broadcast-event-index > span {
-  color: #7794a7;
+  color: var(--broadcast-light-muted, #7794a7);
   margin-left: 8px;
   letter-spacing: 0.5px;
 }
@@ -175,7 +175,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-magnitude > span {
   font-size: 28px;
-  color: #e3eef5;
+  color: var(--broadcast-light-ink, #e3eef5);
   font-weight: 400;
 }
 .broadcast-magnitude strong {
@@ -207,20 +207,20 @@ body.broadcast-immersive #root > .app-shell {
   align-items: baseline;
 }
 .broadcast-event dt {
-  color: #8db1c2;
+  color: var(--broadcast-light-muted, #8db1c2);
   min-width: 58px;
 }
 .broadcast-event dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-  color: #e0eaf2;
+  color: var(--broadcast-light-ink, #e0eaf2);
 }
 .broadcast-event dd small {
   font-size: 11px;
-  color: #8faab9;
+  color: var(--broadcast-light-muted, #8faab9);
 }
 .broadcast-coordinates {
-  border-top: 1px solid #347081;
+  border-top: 1px solid var(--broadcast-light-rule, #347081);
   margin-top: 20px;
   padding-top: 14px;
   display: flex;
@@ -234,7 +234,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-coordinates > span {
   font-family: inherit;
-  color: #8db1c2;
+  color: var(--broadcast-light-muted, #8db1c2);
   margin-right: 5px;
 }
 .broadcast-received {
@@ -245,7 +245,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-stage .broadcast-detail-link {
   border: 0;
   background: transparent;
-  color: #95bac8;
+  color: var(--broadcast-light-ink, #95bac8);
   font-size: 11px;
   padding: 0;
   margin-top: 15px;
@@ -267,7 +267,7 @@ body.broadcast-immersive #root > .app-shell {
   gap: 16px;
 }
 .broadcast-card {
-  border: 1px solid #32788a;
+  border: 1px solid var(--broadcast-light-rule, #32788a);
   border-radius: 8px;
   background: linear-gradient(
     130deg,
@@ -296,7 +296,7 @@ body.broadcast-immersive #root > .app-shell {
   display: flex;
   align-items: center;
   gap: 9px;
-  border-bottom: 1px solid #265062;
+  border-bottom: 1px solid var(--broadcast-light-rule, #265062);
   padding-bottom: 12px;
   color: var(--broadcast-cyan);
 }
@@ -304,23 +304,23 @@ body.broadcast-immersive #root > .app-shell {
   font-size: 16px;
   font-weight: 550;
   letter-spacing: 1px;
-  color: #e6f2f9;
+  color: var(--broadcast-light-ink, #e6f2f9);
   margin: 0;
 }
 .broadcast-card-title h3 span {
   font-size: 12px;
   font-weight: 400;
-  color: #8eb1c2;
+  color: var(--broadcast-light-muted, #8eb1c2);
   letter-spacing: 0.2px;
 }
 .broadcast-card-title > small {
   font-size: 10px;
   margin-left: auto;
-  color: #82a5b7;
+  color: var(--broadcast-light-muted, #82a5b7);
 }
 .broadcast-chip {
   font-size: 9px;
-  color: #8eb1c2;
+  color: var(--broadcast-light-muted, #8eb1c2);
   margin-left: auto;
   white-space: nowrap;
   letter-spacing: 0.4px;
@@ -332,7 +332,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-analysis-text {
   font-size: 14px;
   line-height: 1.95;
-  color: #c5dce8;
+  color: var(--broadcast-light-ink, #c5dce8);
   margin: 17px 0 13px;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -345,20 +345,20 @@ body.broadcast-immersive #root > .app-shell {
   align-items: flex-end;
   gap: 5px;
   font-size: 10px;
-  color: #7b9eb1;
+  color: var(--broadcast-light-muted, #7b9eb1);
   padding-top: 9px;
-  border-top: 1px solid #203f4e;
+  border-top: 1px solid var(--broadcast-light-rule, #203f4e);
   margin: 0;
   background: transparent;
 }
 .broadcast-ai footer small {
   font-size: 9px;
-  color: #7b9eb1;
+  color: var(--broadcast-light-muted, #7b9eb1);
 }
 .broadcast-model-progress {
   font-size: 10px;
   line-height: 1.7;
-  color: #7c9cac;
+  color: var(--broadcast-light-muted, #7c9cac);
   margin-bottom: 10px;
   display: flex;
   align-items: center;
@@ -370,27 +370,27 @@ body.broadcast-immersive #root > .app-shell {
   flex-shrink: 0;
 }
 .broadcast-model-progress .off {
-  background: #a57b51;
+  background: var(--broadcast-light-raised, #a57b51);
   box-shadow: none;
 }
 .broadcast-context h4 {
   font-size: 11px;
   font-weight: 500;
-  color: #6bd3c9;
+  color: var(--broadcast-light-accent, #6bd3c9);
   letter-spacing: 1px;
   margin: 14px 0 5px;
 }
 .broadcast-context p {
   font-size: 12px;
   line-height: 1.85;
-  color: #c3d8e2;
+  color: var(--broadcast-light-ink, #c3d8e2);
   margin: 0;
 }
 .broadcast-science {
   padding-top: 1px;
 }
 .broadcast-sources {
-  border-top: 1px solid #244251;
+  border-top: 1px solid var(--broadcast-light-rule, #244251);
   padding-top: 9px;
   margin-top: 13px;
   display: flex;
@@ -399,7 +399,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-sources a {
   font-size: 9px;
-  color: #81aab9;
+  color: var(--broadcast-light-muted, #81aab9);
   text-decoration: none;
   display: inline-flex;
   gap: 4px;
@@ -414,7 +414,7 @@ body.broadcast-immersive #root > .app-shell {
   display: block;
   font-size: 9px;
   line-height: 1.5;
-  color: #a89576;
+  color: var(--broadcast-light-warm, #a89576);
   padding-top: 6px;
 }
 .broadcast-wave {
@@ -434,14 +434,14 @@ body.broadcast-immersive #root > .app-shell {
   margin-top: 7px;
 }
 .broadcast-wave > svg text {
-  fill: #86acbe;
+  fill: var(--broadcast-light-muted, #86acbe);
   font:
     10px ui-monospace,
     SFMono-Regular,
     monospace;
 }
 .broadcast-wave > svg .wave-station-label {
-  fill: #d9edf3;
+  fill: var(--broadcast-light-ink, #d9edf3);
   font-size: 11px;
 }
 .broadcast-wave-empty {
@@ -451,7 +451,7 @@ body.broadcast-immersive #root > .app-shell {
   justify-content: center;
   gap: 10px;
   flex-direction: column;
-  color: #89afbf;
+  color: var(--broadcast-light-muted, #89afbf);
   font-size: 12px;
 }
 .broadcast-wave-empty > svg {
@@ -462,23 +462,23 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-wave-empty small {
   font-size: 10px;
-  color: #668b9d;
+  color: var(--broadcast-light-muted, #668b9d);
 }
 .broadcast-wave-note {
   font-size: 9px;
-  color: #6f96a9;
+  color: var(--broadcast-light-muted, #6f96a9);
   text-align: right;
   margin-top: 3px;
   line-height: 1.6;
 }
 .broadcast-wave-errors {
   font-size: 9px;
-  color: #7c9faf;
+  color: var(--broadcast-light-muted, #7c9faf);
   position: absolute;
   bottom: 10px;
   left: 18px;
   max-width: 42%;
-  background: #071b2b;
+  background: var(--broadcast-light-panel, #071b2b);
   z-index: 1;
 }
 .broadcast-wave-errors summary {
@@ -489,7 +489,7 @@ body.broadcast-immersive #root > .app-shell {
   font-size: 9px;
 }
 .broadcast-wave-errors[open] {
-  border: 1px solid #32596b;
+  border: 1px solid var(--broadcast-light-rule, #32596b);
   padding: 9px;
   border-radius: 5px;
   bottom: 28px;
@@ -506,7 +506,7 @@ body.broadcast-immersive #root > .app-shell {
   display: flex;
   align-items: center;
   gap: 15px;
-  color: #94b5c4;
+  color: var(--broadcast-light-muted, #94b5c4);
   font-size: 10px;
   margin-bottom: 17px;
   font-variant-numeric: tabular-nums;
@@ -514,7 +514,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-progress > div {
   flex: 1;
   height: 2px;
-  background: #2d4556;
+  background: var(--broadcast-light-raised, #2d4556);
   position: relative;
 }
 .broadcast-progress > div > i {
@@ -550,9 +550,9 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-control-buttons button,
 .broadcast-settings button,
 .broadcast-empty button {
-  border: 1px solid #315a70;
+  border: 1px solid var(--broadcast-light-rule, #315a70);
   background: rgba(5, 20, 34, 0.9);
-  color: #c4dbe7;
+  color: var(--broadcast-light-ink, #c4dbe7);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -567,12 +567,12 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-control-buttons button:hover,
 .broadcast-settings button:hover {
-  background: #153948;
-  border-color: #63cbbf;
+  background: var(--broadcast-light-raised, #153948);
+  border-color: var(--broadcast-light-accent, #63cbbf);
 }
 .broadcast-control-buttons button[aria-pressed="true"] {
-  border-color: #4cb5ab;
-  color: #71e4d3;
+  border-color: var(--broadcast-light-accent, #4cb5ab);
+  color: var(--broadcast-light-accent, #71e4d3);
 }
 .broadcast-control-buttons button:disabled {
   opacity: 0.4;
@@ -580,7 +580,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-controls > small {
   font-size: 10px;
-  color: #d4bc8e;
+  color: var(--broadcast-light-warm, #d4bc8e);
   display: block;
   margin-top: 5px;
 }
@@ -594,7 +594,7 @@ body.broadcast-immersive #root > .app-shell {
   justify-content: space-between;
   gap: 14px;
   font-size: 9px;
-  color: #638ca2;
+  color: var(--broadcast-light-muted, #638ca2);
   letter-spacing: 0.7px;
   border: 0;
   padding: 0;
@@ -610,11 +610,11 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-coordinates i {
   height: 10px;
   width: 1px;
-  background: #365465;
+  background: var(--broadcast-light-raised, #365465);
   display: inline-block;
 }
 .broadcast-footer .source-down {
-  color: #b38d5f;
+  color: var(--broadcast-light-warm, #b38d5f);
 }
 .broadcast-connection-error {
   position: absolute;
@@ -622,9 +622,9 @@ body.broadcast-immersive #root > .app-shell {
   top: 82px;
   transform: translateX(-50%);
   font-size: 11px;
-  color: #f3ba77;
-  background: #231f1e;
-  border: 1px solid #745837;
+  color: var(--broadcast-light-warm, #f3ba77);
+  background: var(--broadcast-light-panel, #231f1e);
+  border: 1px solid var(--broadcast-light-rule, #745837);
   padding: 8px 14px;
   border-radius: 5px;
   z-index: 10;
@@ -634,7 +634,7 @@ body.broadcast-immersive #root > .app-shell {
   left: 50%;
   top: 40%;
   transform: translateX(-50%);
-  color: #e6b47b;
+  color: var(--broadcast-light-warm, #e6b47b);
   font-size: 12px;
 }
 .broadcast-empty {
@@ -652,21 +652,21 @@ body.broadcast-immersive #root > .app-shell {
   margin: 0;
 }
 .broadcast-empty p {
-  color: #91b4c6;
+  color: var(--broadcast-light-muted, #91b4c6);
   font-size: 13px;
   max-width: 420px;
   line-height: 1.8;
 }
 .broadcast-empty > svg {
-  color: #5bccca;
+  color: var(--broadcast-light-accent, #5bccca);
 }
 .broadcast-settings {
   position: absolute;
   right: 3%;
   bottom: 17%;
   width: 340px;
-  background: #0a1b2cf5;
-  border: 1px solid #467f92;
+  background: var(--broadcast-light-panel, #0a1b2cf5);
+  border: 1px solid var(--broadcast-light-rule, #467f92);
   box-shadow: 0 12px 80px #000c;
   backdrop-filter: blur(18px);
   z-index: 20;
@@ -693,7 +693,7 @@ body.broadcast-immersive #root > .app-shell {
   background: none;
 }
 .broadcast-settings p {
-  color: #809eae;
+  color: var(--broadcast-light-muted, #809eae);
   font-size: 11px;
   margin: 0 0 17px;
 }
@@ -703,19 +703,19 @@ body.broadcast-immersive #root > .app-shell {
   justify-content: space-between;
   gap: 20px;
   margin: 11px 0;
-  color: #b8d0dd;
+  color: var(--broadcast-light-ink, #b8d0dd);
 }
 .broadcast-settings select {
   max-width: 160px;
   font: inherit;
-  border: 1px solid #36546b;
+  border: 1px solid var(--broadcast-light-rule, #36546b);
   border-radius: 4px;
-  background: #10263a;
-  color: #dceaf4;
+  background: var(--broadcast-light-panel, #10263a);
+  color: var(--broadcast-light-ink, #dceaf4);
   padding: 7px 9px;
 }
 .broadcast-settings input[type="checkbox"] {
-  accent-color: #4de2ce;
+  accent-color: var(--broadcast-light-accent, #4de2ce);
   width: 15px;
   height: 15px;
 }
@@ -726,7 +726,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-settings > small {
   display: block;
-  color: #6f94a7;
+  color: var(--broadcast-light-muted, #6f94a7);
   font-size: 10px;
   line-height: 1.8;
   margin-top: 17px;
@@ -741,8 +741,8 @@ body.broadcast-immersive #root > .app-shell {
   padding: 6px 9px;
 }
 .broadcast-map-actions button[aria-pressed="true"] {
-  color: #4de2ce;
-  border-color: #365f65;
+  color: var(--broadcast-light-accent, #4de2ce);
+  border-color: var(--broadcast-light-rule, #365f65);
 }
 .overview-main.broadcast-expanded {
   display: block;
@@ -762,8 +762,8 @@ body.broadcast-immersive #root > .app-shell {
   top: 76px;
   z-index: 900;
   max-width: 370px;
-  border: 1px solid #e2ac68;
-  background: #142231f5;
+  border: 1px solid var(--broadcast-light-accent, #e2ac68);
+  background: var(--broadcast-light-panel, #142231f5);
   box-shadow: 0 12px 35px #0007;
   border-radius: 8px;
   padding: 16px 18px;
@@ -772,12 +772,12 @@ body.broadcast-immersive #root > .app-shell {
   align-items: flex-start;
 }
 .broadcast-notice > svg {
-  color: #ffbd69;
+  color: var(--broadcast-light-warning, #ffbd69);
   flex-shrink: 0;
   margin-top: 4px;
 }
 .broadcast-notice h4 {
-  color: #ffbd69;
+  color: var(--broadcast-light-warning, #ffbd69);
   font-size: 12px;
   margin: 0 0 8px;
 }
@@ -785,11 +785,11 @@ body.broadcast-immersive #root > .app-shell {
   font-size: 13px;
   line-height: 1.7;
   margin: 0;
-  color: #e9f0f6;
+  color: var(--broadcast-light-ink, #e9f0f6);
 }
 .broadcast-notice small {
   font-size: 10px;
-  color: #8ba8bb;
+  color: var(--broadcast-light-muted, #8ba8bb);
   display: block;
   margin-top: 5px;
 }
@@ -809,13 +809,13 @@ body.broadcast-immersive #root > .app-shell {
 }
 .phase-analysis .broadcast-ai,
 .phase-context .broadcast-context {
-  border-color: #60c8c1;
+  border-color: var(--broadcast-light-accent, #60c8c1);
   box-shadow:
     0 0 25px #4de2ce1a,
     inset 0 0 30px #35a7af09;
 }
 .phase-arrival .broadcast-wave {
-  border-color: #4e94a2;
+  border-color: var(--broadcast-light-rule, #4e94a2);
 }
 .is-moving .broadcast-state i {
   animation: broadcast-dot 2s ease-in-out infinite;
@@ -1165,8 +1165,8 @@ body.broadcast-immersive #root > .app-shell {
     right: auto;
     width: auto;
     max-width: none;
-    background: #061320f5;
-    border-top: 1px solid #2a5163;
+    background: var(--broadcast-light-canvas, #061320f5);
+    border-top: 1px solid var(--broadcast-light-rule, #2a5163);
     padding: 16px 20px 17px;
     margin-top: 28px;
   }
@@ -1396,7 +1396,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .event-marker .new-quake-pulse {
   fill: none;
-  stroke: #ffc980;
+  stroke: var(--broadcast-light-warm, #ffc980);
   stroke-width: 2;
   transform-box: fill-box;
   transform-origin: center;
@@ -1431,11 +1431,11 @@ body.broadcast-immersive #root > .app-shell {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  background: #30251cdd;
-  border: 1px solid #a9834c;
+  background: var(--broadcast-light-panel, #30251cdd);
+  border: 1px solid var(--broadcast-light-accent, #a9834c);
   border-radius: 6px;
   z-index: 12;
-  color: #ffcc89;
+  color: var(--broadcast-light-warm, #ffcc89);
   font-size: 12px;
 }
 .broadcast-queued-notice > span {
@@ -1444,7 +1444,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-queued-notice > button {
   background: none;
   border: 0;
-  color: #ffe6b9;
+  color: var(--broadcast-light-warm, #ffe6b9);
   white-space: nowrap;
   font-size: 11px;
 }
@@ -1684,7 +1684,7 @@ body.broadcast-immersive #root > .app-shell {
     height: 84px;
     padding: 7px max(18px, env(safe-area-inset-right)) 8px
       max(18px, env(safe-area-inset-left));
-    background: #061320ed;
+    background: var(--broadcast-light-canvas, #061320ed);
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 4px 16px;
@@ -1700,12 +1700,12 @@ body.broadcast-immersive #root > .app-shell {
     padding: 5px 10px;
     min-height: 30px;
     border: 0;
-    color: #94b4c6;
+    color: var(--broadcast-light-muted, #94b4c6);
     font-size: 10px;
   }
   .broadcast-compact-tabs button[aria-pressed="true"] {
-    background: #163a43;
-    color: #71e7d4;
+    background: var(--broadcast-light-raised, #163a43);
+    color: var(--broadcast-light-accent, #71e7d4);
   }
   .broadcast-progress {
     grid-column: 2;
@@ -1792,16 +1792,16 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-engine-credits .cesium-widget-credits {
   font-size: 9px;
-  background: #061522b3;
+  background: var(--broadcast-light-canvas, #061522b3);
   padding: 3px 6px;
   border-radius: 4px;
-  color: #b9ccd6;
+  color: var(--broadcast-light-ink, #b9ccd6);
 }
 .broadcast-engine-credits .cesium-credit-logoContainer {
   display: none;
 }
 .broadcast-engine-credits a {
-  color: #b9ccd6;
+  color: var(--broadcast-light-ink, #b9ccd6);
 }
 .broadcast-map-status {
   position: absolute;
@@ -1812,11 +1812,11 @@ body.broadcast-immersive #root > .app-shell {
   white-space: nowrap;
   font-size: 10px;
   letter-spacing: 0.5px;
-  color: #bdd1df;
-  border: 1px solid #aacfe12c;
+  color: var(--broadcast-light-ink, #bdd1df);
+  border: 1px solid var(--broadcast-light-accent, #aacfe12c);
   padding: 6px 10px;
   border-radius: 20px;
-  background: #061320aa;
+  background: var(--broadcast-light-canvas, #061320aa);
 }
 .broadcast-map-status i {
   display: inline-block;
@@ -1838,7 +1838,7 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-map-options h4 {
   margin: 8px 0 2px;
-  color: #8eafc0;
+  color: var(--broadcast-light-muted, #8eafc0);
   font-size: 11px;
   font-weight: 500;
 }
@@ -1848,8 +1848,8 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-camera-modes {
   display: flex;
   padding: 3px;
-  border: 1px solid #8aaaba45;
-  background: #061320d9;
+  border: 1px solid var(--broadcast-light-accent, #8aaaba45);
+  background: var(--broadcast-light-canvas, #061320d9);
   border-radius: 22px;
   backdrop-filter: blur(12px);
   box-shadow: 0 5px 24px #0003;
@@ -1857,7 +1857,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-map-settings button {
   border: 0;
   background: transparent;
-  color: #b5c7d1;
+  color: var(--broadcast-light-ink, #b5c7d1);
   font: inherit;
   font-size: 11px;
   padding: 8px 6px;
@@ -1866,19 +1866,19 @@ body.broadcast-immersive #root > .app-shell {
   white-space: nowrap;
 }
 .broadcast-map-settings button[aria-pressed="true"] {
-  background: #235362;
-  color: #e0fff6;
+  background: var(--broadcast-light-raised, #235362);
+  color: var(--broadcast-light-ink, #e0fff6);
   box-shadow: inset 0 0 0 1px #5acdc64a;
 }
 .broadcast-map-settings button:hover {
-  background: #20444f;
+  background: var(--broadcast-light-raised, #20444f);
   color: white;
 }
 .broadcast-map-surfaces {
   display: flex;
   align-items: center;
   border-radius: 14px;
-  background: #051322b3;
+  background: var(--broadcast-light-canvas, #051322b3);
   flex-wrap: wrap;
 }
 .broadcast-map-settings .broadcast-render-modes button,
@@ -1892,18 +1892,18 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-map-surfaces a {
   font-size: 9px;
-  color: #9bb8c9;
+  color: var(--broadcast-light-ink, #9bb8c9);
   padding: 6px 8px;
   text-decoration: none;
 }
 .broadcast-region-settings {
-  border: 1px solid #295068;
+  border: 1px solid var(--broadcast-light-rule, #295068);
   border-radius: 6px;
   margin: 0 0 14px;
   padding: 12px;
 }
 .broadcast-region-settings legend {
-  color: #b9d8e6;
+  color: var(--broadcast-light-ink, #b9d8e6);
   font-size: 12px;
   padding: 0 5px;
 }
@@ -1923,9 +1923,9 @@ body.broadcast-immersive #root > .app-shell {
   min-width: 0;
   box-sizing: border-box;
   border-radius: 4px;
-  background: #0a2333;
-  color: #e5f0f7;
-  border: 1px solid #366174;
+  background: var(--broadcast-light-panel, #0a2333);
+  color: var(--broadcast-light-ink, #e5f0f7);
+  border: 1px solid var(--broadcast-light-rule, #366174);
   padding: 8px;
 }
 .broadcast-region-actions {
@@ -1940,19 +1940,19 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-region-settings small {
   display: block;
   font-size: 10px;
-  color: #8eafc0;
+  color: var(--broadcast-light-muted, #8eafc0);
   line-height: 1.7;
 }
 .broadcast-context {
   isolation: isolate;
   overflow: hidden;
-  background: #081c2a;
+  background: var(--broadcast-light-panel, #081c2a);
 }
 .broadcast-terrain-scene {
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: #122b3a;
+  background: var(--broadcast-light-panel, #122b3a);
   pointer-events: none;
 }
 .broadcast-context::after {
@@ -1963,20 +1963,20 @@ body.broadcast-immersive #root > .app-shell {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    #04132399,
-    #04132300 20%,
-    #041323b3 40%,
-    #041323f5 72%
+    var(--broadcast-light-canvas, #04132399),
+    var(--broadcast-light-canvas, #04132300) 20%,
+    var(--broadcast-light-canvas, #041323b3) 40%,
+    var(--broadcast-light-canvas, #041323f5) 72%
   );
 }
 .broadcast-context > .broadcast-card-title {
   margin-bottom: 72px;
-  border-bottom-color: #aec7d22f;
-  text-shadow: 0 1px 8px #000;
+  border-bottom-color: var(--broadcast-light-accent, #aec7d22f);
+  text-shadow: 0 1px 8px var(--broadcast-light-text-halo, #000);
 }
 .broadcast-context .broadcast-context-block,
 .broadcast-context .broadcast-science {
-  text-shadow: 0 1px 6px #000;
+  text-shadow: 0 1px 6px var(--broadcast-light-text-halo, #000);
 }
 .broadcast-terrain-scene .broadcast-map-status {
   bottom: auto;
@@ -1984,7 +1984,7 @@ body.broadcast-immersive #root > .app-shell {
   font-size: 8px;
   padding: 3px 7px;
   opacity: 0.85;
-  background: #07192399;
+  background: var(--broadcast-light-panel, #07192399);
 }
 .broadcast-terrain-caption {
   position: absolute;
@@ -1992,9 +1992,9 @@ body.broadcast-immersive #root > .app-shell {
   right: 14px;
   left: 14px;
   text-align: center;
-  color: #e0e9df;
+  color: var(--broadcast-light-ink, #e0e9df);
   font-size: 9px;
-  text-shadow: 0 1px 5px #000;
+  text-shadow: 0 1px 5px var(--broadcast-light-text-halo, #000);
 }
 .broadcast-terrain-scene .broadcast-engine-credits {
   bottom: 2px;
@@ -2049,7 +2049,7 @@ body.broadcast-immersive #root > .app-shell {
     max-height: calc(87% - 180px);
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: #376574 transparent;
+    scrollbar-color: var(--broadcast-light-rule, #376574) transparent;
     padding-bottom: 4px;
   }
   .broadcast-insights > .broadcast-card {
@@ -2062,7 +2062,7 @@ body.broadcast-immersive #root > .app-shell {
   padding: 2px 4px;
   background: transparent;
   border: 0;
-  color: #67e2ca;
+  color: var(--broadcast-light-accent, #67e2ca);
   font-size: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -2163,7 +2163,7 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-epicenter-ring {
   width: 80px;
   height: 80px;
-  border: 1px solid #ffbe73;
+  border: 1px solid var(--broadcast-light-accent, #ffbe73);
   box-shadow: 0 0 9px #ffbb6833;
   animation: epicenter-radiate 3.2s linear infinite;
 }
@@ -2179,9 +2179,9 @@ body.broadcast-immersive #root > .app-shell {
   font:
     11px system-ui,
     sans-serif;
-  color: #ffda9d;
-  background: #071923d9;
-  border: 1px solid #e1b87944;
+  color: var(--broadcast-light-warm, #ffda9d);
+  background: var(--broadcast-light-panel, #071923d9);
+  border: 1px solid var(--broadcast-light-accent, #e1b87944);
   border-radius: 4px;
   padding: 4px 8px;
 }
@@ -2245,11 +2245,11 @@ body.broadcast-immersive #root > .app-shell {
   overflow: auto;
   padding: 23px 18px 16px;
   scrollbar-width: thin;
-  scrollbar-color: #365868 transparent;
+  scrollbar-color: var(--broadcast-light-rule, #365868) transparent;
 }
 .floating-card.is-adjusting {
   z-index: 9;
-  border-color: #83ffdf;
+  border-color: var(--broadcast-light-accent, #83ffdf);
   box-shadow:
     0 0 0 2px #50dec233,
     0 12px 40px #0008;
@@ -2260,8 +2260,8 @@ body.broadcast-immersive #root > .app-shell {
   z-index: 5;
   padding: 0;
   border: 0;
-  background: #0b2535e8;
-  color: #87adbc;
+  background: var(--broadcast-light-panel, #0b2535e8);
+  color: var(--broadcast-light-muted, #87adbc);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2285,8 +2285,8 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-stage .card-drag-handle:hover,
 .broadcast-stage .card-resize-handle:hover {
-  color: #8fffe4;
-  background: #164254;
+  color: var(--broadcast-light-accent, #8fffe4);
+  background: var(--broadcast-light-raised, #164254);
 }
 .floating-card-content .broadcast-analysis-text {
   max-height: none;
@@ -2301,7 +2301,7 @@ body.broadcast-immersive #root > .app-shell {
   margin-top: 8px;
 }
 .floating-card-content > svg text {
-  fill: #91b0be;
+  fill: var(--broadcast-light-muted, #91b0be);
   font-size: 10px;
 }
 .floating-card-content > svg .wave-station-label {
@@ -2333,25 +2333,25 @@ body.broadcast-immersive #root > .app-shell {
   padding-top: 0;
 }
 .broadcast-science-card h4 {
-  color: #f2d9a7;
+  color: var(--broadcast-light-warm, #f2d9a7);
   margin: 8px 0;
   font-size: 13px;
 }
 .broadcast-science-card p {
   font-size: 12px;
   line-height: 1.9;
-  color: #c2d6e3;
+  color: var(--broadcast-light-ink, #c2d6e3);
   margin: 8px 0;
 }
 .science-provenance {
   font-size: 9px;
-  color: #86a9b9;
+  color: var(--broadcast-light-muted, #86a9b9);
 }
 .broadcast-render-modes {
   display: flex;
   gap: 2px;
-  background: #071c2bd9;
-  border: 1px solid #34586a;
+  background: var(--broadcast-light-panel, #071c2bd9);
+  border: 1px solid var(--broadcast-light-rule, #34586a);
   border-radius: 6px;
   padding: 3px;
 }
@@ -2458,7 +2458,7 @@ body.broadcast-immersive #root > .app-shell {
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: #487480 #0a1b28;
+  scrollbar-color: var(--broadcast-light-rule, #487480) var(--broadcast-light-panel, #0a1b28);
   padding-bottom: 5px;
   font-variant-numeric: tabular-nums;
 }
@@ -2484,19 +2484,19 @@ body.broadcast-immersive #root > .app-shell {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #558391 #0a1b28;
+  scrollbar-color: var(--broadcast-light-rule, #558391) var(--broadcast-light-panel, #0a1b28);
 }
 .broadcast-stage ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 .broadcast-stage ::-webkit-scrollbar-thumb {
-  background: #426c7b;
-  border: 1px solid #0a1b28;
+  background: var(--broadcast-light-raised, #426c7b);
+  border: 1px solid var(--broadcast-light-rule, #0a1b28);
   border-radius: 5px;
 }
 .broadcast-stage ::-webkit-scrollbar-track {
-  background: #071722;
+  background: var(--broadcast-light-canvas, #071722);
 }
 .broadcast-list-card .floating-card-content {
   display: flex;
@@ -2508,14 +2508,14 @@ body.broadcast-immersive #root > .app-shell {
   flex-shrink: 0;
 }
 .broadcast-literature {
-  background: #081a29e8;
-  border: 1px solid #2b5266;
+  background: var(--broadcast-light-panel, #081a29e8);
+  border: 1px solid var(--broadcast-light-rule, #2b5266);
   border-radius: 9px;
-  color: #c5dce8;
+  color: var(--broadcast-light-ink, #c5dce8);
 }
 .literature-area {
   font-size: 10px;
-  color: #9bbaca;
+  color: var(--broadcast-light-ink, #9bbaca);
   margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2536,13 +2536,13 @@ body.broadcast-immersive #root > .app-shell {
 .literature-paper blockquote {
   margin: 0;
   padding-left: 8px;
-  border-left: 2px solid #41687a;
+  border-left: 2px solid var(--broadcast-light-rule, #41687a);
 }
 .literature-message { font-size: 12px; }
 .literature-message button { margin-left: 8px; }
 .broadcast-list-status {
   margin: 0 0 8px;
-  color: #88afc0;
+  color: var(--broadcast-light-muted, #88afc0);
   font-size: 9px;
 }
 .broadcast-event-list {
@@ -2550,7 +2550,7 @@ body.broadcast-immersive #root > .app-shell {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #558391 #0a1b28;
+  scrollbar-color: var(--broadcast-light-rule, #558391) var(--broadcast-light-panel, #0a1b28);
 }
 .broadcast-event-list button {
   display: flex;
@@ -2558,22 +2558,22 @@ body.broadcast-immersive #root > .app-shell {
   gap: 10px;
   padding: 9px 6px;
   text-align: left;
-  color: #c5dce7;
+  color: var(--broadcast-light-ink, #c5dce7);
   background: transparent;
   border: 0;
-  border-bottom: 1px solid #244151;
+  border-bottom: 1px solid var(--broadcast-light-rule, #244151);
   align-items: center;
 }
 .broadcast-event-list button:hover {
-  background: #163a48;
+  background: var(--broadcast-light-raised, #163a48);
 }
 .broadcast-event-list button.is-current {
-  background: #234743;
+  background: var(--broadcast-light-raised, #234743);
   box-shadow: inset 2px 0 #73e6ce;
 }
 .broadcast-list-mag {
   flex: 0 0 45px;
-  color: #fac887;
+  color: var(--broadcast-light-warm, #fac887);
   font-size: 9px;
 }
 .broadcast-list-mag b {
@@ -2599,7 +2599,7 @@ body.broadcast-immersive #root > .app-shell {
   gap: 3px 8px;
   margin-top: 5px;
   font-size: 8px;
-  color: #89aebd;
+  color: var(--broadcast-light-muted, #89aebd);
 }
 .broadcast-list-detail time {
   white-space: nowrap;
@@ -2691,4 +2691,42 @@ body.broadcast-immersive #root > .app-shell {
     transform: translateX(-50%);
     max-width: 26%;
   }
+}
+
+/* Light surfaces apply to fixed, immersive and portalled broadcast controls. */
+:root[data-theme="light"] {
+  --broadcast-light-canvas: #e3eef4;
+  --broadcast-light-panel: #f5fbfdf5;
+  --broadcast-light-raised: #e0edf3;
+  --broadcast-light-ink: #163344;
+  --broadcast-light-muted: #466477;
+  --broadcast-light-accent: #08786c;
+  --broadcast-light-warm: #885225;
+  --broadcast-light-warning: #a0312c;
+  --broadcast-light-rule: #a9c4cf;
+  --broadcast-light-text-halo: #f5fbfdee;
+}
+:root[data-theme="light"] .broadcast-vignette {
+  background: linear-gradient(0deg, #e3eef4 0%, #e3eef400 38%, #e3eef400 72%, #e3eef4cf 100%);
+}
+:root[data-theme="light"] .broadcast-context::after {
+  background: linear-gradient(180deg, #f5fbfddd, #f5fbfd44 20%, #f5fbfdea 48%, #f5fbfd 100%);
+}
+:root[data-theme="light"] .broadcast-stars { opacity: 0.3; }
+.broadcast-theme-toggle {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  color: var(--broadcast-light-ink, #dfedf3);
+  background: var(--broadcast-light-panel, #091925df);
+  border: 1px solid var(--broadcast-light-rule, #37566b);
+  border-radius: 6px;
+}
+:is(.broadcast-ai, .broadcast-context, .broadcast-science-card, .broadcast-literature)
+:is(.broadcast-card-title h3, .broadcast-analysis-text, .broadcast-context-block h4,
+    .broadcast-context-block p, .broadcast-science h4, .broadcast-science p,
+    .literature-paper, .literature-paper h4, .literature-message) {
+  font-size: 13px;
+  line-height: 1.65;
 }

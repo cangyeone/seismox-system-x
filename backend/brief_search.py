@@ -23,7 +23,7 @@ TECTONIC_TERMS = re.compile(
 def event_area(event):
     area = clean(event.get("place") or "", 96)
     area = re.sub(r"^\d+\s*km\s+[^,]*?\s+of\s+", "", area, flags=re.I)
-    return re.sub(r'[^\w\s,.-]', " ", area).strip()
+    return re.sub(r"[^\w\s,.-]", " ", area).strip()
 
 
 def _normalized(text):
@@ -50,7 +50,9 @@ def _geology_passage(item, region):
         text = clean(item.get(field) or "", 1500)
         for line in re.split(r"(?<=[。；！？])\s*|(?<=[.;!?])\s+", text):
             excerpt = line.strip()[:300]
-            if anchor in _region_search_text(excerpt) and TECTONIC_TERMS.search(excerpt):
+            if anchor in _region_search_text(excerpt) and TECTONIC_TERMS.search(
+                excerpt
+            ):
                 return excerpt
     return ""
 
@@ -58,7 +60,7 @@ def _geology_passage(item, region):
 def _queries(event, topic, region):
     area = event_area(event)
     if not area:
-        area = f'{event["latitude"]:.2f} {event["longitude"]:.2f}'
+        area = f"{event['latitude']:.2f} {event['longitude']:.2f}"
     day = event["origin_time"][:10]
     code = event["id"].partition(":")[2]
     source = event["source"]
@@ -70,17 +72,19 @@ def _queries(event, topic, region):
         event_query = f"中国地震台网 {china:%Y-%m-%d %H:%M} {area[:65]}"
     else:
         event_query = f"{day} {area[:60]} earthquake earthquake catalog"
-    geology_area = (region or area)[:66]
-    if re.search(r"[\u3400-\u9fff]", geology_area):
-        aliases = re.sub(r"省|市|县", " ", geology_area).strip()
-        geology_query = f"{aliases} 地震 地质构造 区域断裂"
-    else:
-        geology_query = f'"{geology_area}" tectonic setting plate boundary geology'
     return (
         ("event", "本次事件", event_query),
-        ("geology", "区域地质", geology_query),
+        ("geology", "区域地质", geology_query(region or area)),
         ("science", "地震科普", f"site:usgs.gov {topic} earthquake seismology"),
     )
+
+
+def geology_query(area):
+    geology_area = area[:66]
+    if re.search(r"[\u3400-\u9fff]", geology_area):
+        aliases = re.sub(r"省|市|县", " ", geology_area).strip()
+        return f"{aliases} 地震 地质构造 区域断裂"
+    return f'"{geology_area}" tectonic setting plate boundary geology'
 
 
 def _event_match(event, host, path, evidence):
@@ -138,9 +142,15 @@ async def _lookup(client, event, kind, query, region):
         text = clean(item.get("snippet") or item.get("summary") or "", 260)
         if not text:
             continue
-        if kind == "event" and not _event_match(event, host, link.path, title + " " + text):
+        if kind == "event" and not _event_match(
+            event, host, link.path, title + " " + text
+        ):
             continue
         if kind == "science" and host not in SCIENCE_HOSTS:
+            continue
+        if kind == "risk" and host not in SCIENCE_HOSTS:
+            continue
+        if kind == "response" and host not in {"www.ready.gov", "ready.gov"}:
             continue
         if kind == "geology":
             if (item.get("rerank_score") or 0) < 1.5:
@@ -150,7 +160,13 @@ async def _lookup(client, event, kind, query, region):
                 continue
         seen.add(url)
         references.append(
-            {"title": title, "url": url, "kind": kind, "retrieved_at": now(), "text": text}
+            {
+                "title": title,
+                "url": url,
+                "kind": kind,
+                "retrieved_at": now(),
+                "text": text,
+            }
         )
         if len(references) == 2:
             break
@@ -171,15 +187,20 @@ async def research_deepseek(event):
             headers={"Authorization": "Bearer " + key}, timeout=12, trust_env=False
         ) as client:
             results = await asyncio.gather(
-                *(_lookup(client, event, kind, query, region) for kind, _, query in queries),
+                *(
+                    _lookup(client, event, kind, query, region)
+                    for kind, _, query in queries
+                ),
                 return_exceptions=True,
             )
         for (kind, label, _), found in zip(queries, results):
             if isinstance(found, Exception):
                 errors.append(f"{label}的 DeepSeek 搜索暂不可用")
             elif found:
-                evidence[kind] = [f'{x["title"]}：{x["text"]}' for x in found]
-                sources.extend({k: v for k, v in x.items() if k != "text"} for x in found)
+                evidence[kind] = [f"{x['title']}：{x['text']}" for x in found]
+                sources.extend(
+                    {k: v for k, v in x.items() if k != "text"} for x in found
+                )
             else:
                 errors.append(f"{label}暂未找到可核对的检索资料")
     else:
@@ -200,17 +221,18 @@ async def research_deepseek(event):
         )
     if not any(s["url"] == official_url and s["kind"] == "science" for s in sources):
         sources.append(
-            {"title": "USGS · " + topic, "url": official_url, "kind": "science", "retrieved_at": stamp}
+            {
+                "title": "USGS · " + topic,
+                "url": official_url,
+                "kind": "science",
+                "retrieved_at": stamp,
+            }
         )
     return {
         "search_provider": "deepseek",
         "web_evidence": evidence,
         "geology_region": region,
-        "geology": (
-            "区域资料见下方链接。确认本次发震断层须结合震源机制等证据。"
-            if evidence.get("geology")
-            else "本次暂未取得可核对的区域地质资料。"
-        ),
+        "geology": "",
         "local_context": "",
         "science_title": topic,
         "science": science,

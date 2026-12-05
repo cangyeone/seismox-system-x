@@ -252,12 +252,19 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
                 "document_id": "unrelated", "title": "智利地震",
                 "matches": [{"kind": "text", "page": 3, "snippet_markdown": "纳斯卡板块向南美洲俯冲。"}],
             }]})
+        if request.url.path == "/v1/tools/search":
+            return httpx.Response(200, json={"results": [{
+                "title": "四川龙门山区域构造",
+                "url": "https://www.usgs.gov/test-region-geology",
+                "snippet": "四川龙门山断裂带位于青藏高原东缘。",
+                "rerank_score": 2.5,
+            }]})
         return httpx.Response(
             200,
             json={
                 "model": "deepseek-flash",
                 "choices": [
-                    {"message": {"content": "## 目录覆盖与质量\n\n目录为收录样本。"}}
+                    {"message": {"content": "## 区域地质构造分析\n\n四川龙门山是区域构造背景「文献1」。\n\n## 地震事件分析\n\n目录为收录样本。"}}
                 ],
             },
         )
@@ -281,8 +288,10 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
         report = result["report"]
         assert report["model"] == "deepseek-flash"
         assert report["provider"] == "activity"
-        for kind in ("timeline", "magnitude", "sources"):
+        for kind in ("timeline", "magnitude", "sources", "regions", "depth", "quality"):
             assert f"```seismicx-chart\n{kind}\n```" in report["text"]
+        for number, title in enumerate(analysis.REPORT_SECTIONS, 1):
+            assert f"## {number}. {title}" in report["text"]
         assert "## 知识库文献" in report["text"]
         assert "四川龙门山断裂研究" in report["text"] and "第 7 页" in report["text"]
         assert "/summary?collection=archive" in report["text"] and "智利地震" not in report["text"]
@@ -290,15 +299,19 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
             "statistics"
         ]["count"]
         assert "activity-test-key" not in json.dumps(result)
-        assert len(requests) == 2 and "authorization" not in requests[0].headers
-        assert str(requests[1].url) == "https://api.deepseek.com/chat/completions"
-        assert requests[1].headers["authorization"] == "Bearer activity-test-key"
-        payload = json.loads(requests[1].content)
+        assert len([r for r in requests if r.url.path == "/v1/tools/search"]) == 3
+        assert "authorization" not in next(r for r in requests if r.url.host == "literature.test").headers
+        completion = next(r for r in requests if r.url.path == "/chat/completions")
+        assert str(completion.url) == "https://api.deepseek.com/chat/completions"
+        assert completion.headers["authorization"] == "Bearer activity-test-key"
+        payload = json.loads(completion.content)
         assert payload["model"] == "deepseek-v4-flash"
         assert payload["thinking"] == {"type": "disabled"}
+        assert payload["max_tokens"] > 8000
         prompt = json.loads(payload["messages"][1]["content"])
         assert "daily" not in prompt["statistics"]
         assert prompt["literature"][0]["title"] == "四川龙门山断裂研究"
+        assert any(item["title"] == "四川龙门山区域构造" for item in prompt["web_sources"])
         client.cookies.clear()
         card = client.get("/api/broadcast/events/usgs:wenchuan/literature").json()
         assert card["status"] == "ready" and card["papers"][0]["page"] == 7

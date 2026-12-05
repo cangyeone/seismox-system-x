@@ -1,6 +1,6 @@
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import ActivityReportChart from "./ActivityReportChart";
+import ActivityReportChart, { isActivityChart } from "./ActivityReportChart";
 import type { Stats } from "./types";
 const plugins = [remarkGfm];
 export default function MarkdownReport({
@@ -33,7 +33,7 @@ export default function MarkdownReport({
             ) {
               const content = code.children[0];
               const kind = content?.type === "text" ? content.value.trim() : "";
-              if (kind === "timeline" || kind === "magnitude" || kind === "sources") {
+              if (isActivityChart(kind)) {
                 return <ActivityReportChart kind={kind} stats={statistics} />;
               }
             }

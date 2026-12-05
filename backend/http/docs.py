@@ -17,6 +17,8 @@ def documentation():
 @lru_cache(maxsize=1)
 def schema():
     # No lifespan is entered: documentation does not start resources or consumers.
+    from ..gateway import dashboard
+
     app = FastAPI(
         title="SeismicX 自动编目平台",
         version=VERSION,
@@ -26,6 +28,7 @@ def schema():
     )
     for role in ROLES:
         install_routes(app, role)
+    app.add_api_route("/api/dashboard", dashboard, methods=["GET"])
     return app.openapi()
 
 

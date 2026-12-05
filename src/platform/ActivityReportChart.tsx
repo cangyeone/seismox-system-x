@@ -1,7 +1,11 @@
 import type { Stats } from "./types";
 
 type Point = { label: string; count: number };
-export type ActivityChart = "timeline" | "magnitude" | "sources";
+export const activityCharts = ["timeline", "magnitude", "sources", "regions", "depth", "quality"] as const;
+export type ActivityChart = typeof activityCharts[number];
+export function isActivityChart(value: string): value is ActivityChart {
+  return activityCharts.some((kind) => kind === value);
+}
 
 function timeline(daily: Stats["daily"]): Point[] {
   if (daily.length <= 32) {
@@ -26,7 +30,14 @@ export default function ActivityReportChart({
 }) {
   const isTimeline = kind === "timeline";
   const isMagnitude = kind === "magnitude";
-  const points = isTimeline
+  const points = kind === "regions" ? (stats.regions ?? []).map(({area, count}) => ({label: area, count}))
+    : kind === "depth" ? Object.entries(stats.depth_histogram ?? {}).map(([label, count]) => ({ label, count }))
+    : kind === "quality" ? [
+        { label: "已复核", count: stats.reviewed },
+        { label: "待复核", count: stats.candidates },
+        { label: "震级缺失", count: stats.missing_magnitude },
+      ]
+    : isTimeline
     ? timeline(stats.daily)
     : isMagnitude
       ? stats.magnitude_histogram.map(({ magnitude, count }) => ({
@@ -39,14 +50,14 @@ export default function ActivityReportChart({
             label: label === "CENC" ? "中国地震台网" : label === "manual" ? "人工目录" : label,
             count,
           }));
-  const title = isTimeline ? "收录事件时间分布" : isMagnitude ? "震级分布" : "目录来源";
+  const title = { timeline: "收录事件时间分布", magnitude: "震级分布", sources: "目录来源", regions: "目录收录量较多的区域", depth: "已收录震源深度（km）", quality: "复核状态与数据缺项" }[kind];
   const interval =
     stats.daily.length > 730 ? "季度" : stats.daily.length > 32 ? "月份" : "UTC 日期";
   const note = isTimeline
     ? `按${interval}汇总，首尾分组可能为部分时段。0 表示当期未收录记录。`
     : isMagnitude
       ? `分箱步长 0.5，左闭右开。缺失震级 ${stats.missing_magnitude} 条，不计入分箱。`
-      : "各来源的监测范围和完整性可能不同。";
+      : { sources: "各来源的监测范围和完整性可能不同。", regions: "按目录地名聚合，显示记录数靠前的区域。", depth: "按报告目录中的已有深度分组，不能作为未来事件的深度或危险度估计。", quality: "缺失震级可能与复核状态重叠。" }[kind as "sources" | "regions" | "depth" | "quality"];
   const max = Math.max(1, ...points.map(({ count }) => count));
   return (
     <figure className={`activity-figure activity-figure-${kind}`}>

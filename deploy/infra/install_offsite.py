@@ -12,7 +12,7 @@ import sys
 def install(root, host, remote, python):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     root.chmod(0o700)
-    for name in ["offsite.py", "restore_drill.py"]:
+    for name in ["offsite.py", "backup_window.py", "restore_drill.py"]:
         shutil.copy2(Path(__file__).parent / name, root / name)
     (root / "bin").mkdir(exist_ok=True)
     shutil.copy2("/opt/homebrew/bin/restic", root / "bin/restic")

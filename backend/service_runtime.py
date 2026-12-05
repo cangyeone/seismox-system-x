@@ -6,7 +6,7 @@ import os
 import signal
 from contextlib import contextmanager
 from .config import settings
-from .db import state, now
+from .db import STORAGE_ERRORS, state, now
 from .liveness import beat
 
 
@@ -45,8 +45,12 @@ async def supervise(name, tasks):
 
     async def heartbeat():
         while True:
-            beat(name)
-            state(name, {"heartbeat": now(), "pid": os.getpid()})
+            await asyncio.to_thread(beat, name)
+            try:
+                await asyncio.to_thread(state, name, {"heartbeat": now(), "pid": os.getpid()})
+            except STORAGE_ERRORS:
+                # A failed optional database heartbeat must not restart the worker.
+                pass
             await asyncio.sleep(5)
 
     tasks = [*tasks, asyncio.create_task(heartbeat())]

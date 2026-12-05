@@ -35,9 +35,10 @@ def report_key(days, source):
         ACTIVITY_MODEL if provider == "activity" else settings.llm_model,
         settings.llm_context_tokens,
         settings.llm_output_tokens,
+        settings.activity_llm_output_tokens,
         settings.literature_base_url,
     ]
-    return "report-v3:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
+    return "report-v4:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
 
 
 class CatalogReports:
@@ -61,14 +62,13 @@ class CatalogReports:
             raise ValueError("请选择有效的目录时间窗和来源")
         key = report_key(days, source)
         label = "DeepSeek" if report_provider() == "activity" else "本地模型"
-        queued = {"status": "queued", "message": f"已排队，等待 {label} 生成活动性报告"}
+        queued = {
+            "status": "queued",
+            "message": f"已排队，等待 {label} 生成智能解读报告",
+        }
         entry = cached(key)
         if self.queue.pending(key):
-            return (
-                entry
-                if entry and entry.get("status") == "building"
-                else queued
-            )
+            return entry if entry and entry.get("status") == "building" else queued
         if entry and entry.get("retry_at", 0) > time.time():
             return entry
         if not prepare:
@@ -96,7 +96,7 @@ class CatalogReports:
                     key,
                     {
                         "status": "building",
-                        "message": f"{label} 正在生成活动性报告",
+                        "message": f"{label} 正在生成智能解读报告",
                     },
                 )
                 self.last_start = time.monotonic()

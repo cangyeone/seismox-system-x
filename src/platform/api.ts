@@ -1,4 +1,13 @@
 let csrf = "";
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+export const temporaryFailure = (error: unknown) =>
+  error instanceof ApiError
+    ? error.status === 429 || error.status >= 500
+    : error instanceof TypeError || (error as Error)?.name === "TimeoutError";
 export const setCSRF = (value: string) => {
   csrf = value;
 };
@@ -21,7 +30,7 @@ export async function api<T>(
       .catch(() => ({ detail: response.statusText }));
     if (response.status === 401 && path !== "/auth/login")
       window.dispatchEvent(new Event("seismicx-session-expired"));
-    throw new Error(
+    throw new ApiError(
       typeof error.detail === "string"
         ? error.detail
         : Array.isArray(error.detail)
@@ -31,7 +40,7 @@ export async function api<T>(
                   `${(d.loc || []).slice(1).join(" / ")}: ${d.msg}`,
               )
               .join("；")
-          : "请求失败",
+          : "请求失败", response.status,
     );
   }
   return response.json();

@@ -134,6 +134,8 @@ export interface Stats {
   daily: { date: string; count: number }[];
   magnitude_histogram: { magnitude: number; count: number }[];
   sources: Record<string, number>;
+  regions?: { area: string; count: number }[];
+  depth_histogram?: Record<string, number>;
   caveats: string[];
 }
 export interface Analysis {

@@ -2,7 +2,7 @@ import { useAdmin } from "./auth";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const MarkdownReport = lazy(() => import("./MarkdownReport"));
 import { Sparkles, BarChart3, ArrowRight } from "lucide-react";
-import { api, value } from "./api";
+import { api, temporaryFailure, value } from "./api";
 import type { Analysis as AnalysisResult } from "./types";
 const defaultQuestion = "分析当前目录的质量、震级分布与地震活动性变化。";
 interface ReportStatus {
@@ -10,6 +10,18 @@ interface ReportStatus {
   message?: string;
   report?: AnalysisResult;
   generated_at?: string;
+}
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const stop = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      resolve();
+    };
+    const timer = setTimeout(stop, ms);
+    signal.addEventListener("abort", stop, { once: true });
+  });
 }
 export default function AnalysisPage() {
   const admin = useAdmin();
@@ -30,17 +42,25 @@ export default function AnalysisPage() {
     setError("");
     setBusy(false);
     setProgress("");
-    void api<AnalysisResult>("/analysis", {
-      method: "POST",
-      body: JSON.stringify({ days, source, use_llm: false }),
-      signal: controller.signal,
-    })
-      .then((r) => {
-        if (!controller.signal.aborted) setResult(r);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
+    const refresh = async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const stats = await api<AnalysisResult>("/analysis", {
+            method: "POST",
+            body: JSON.stringify({ days, source, use_llm: false }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+          });
+          if (!controller.signal.aborted) { setResult(stats); setProgress(""); }
+          return;
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (!temporaryFailure(error)) { setError((error as Error).message); return; }
+          setProgress("目录统计更新延迟，正在重试…");
+          await wait(8000, controller.signal);
+        }
+      }
+    };
+    void refresh();
     return () => {
       controller.abort();
       request.current?.abort();
@@ -52,7 +72,7 @@ export default function AnalysisPage() {
     request.current = controller;
     setBusy(true);
     setError("");
-    setProgress("正在提交活动性报告任务…");
+    setProgress("正在提交智能解读报告任务…");
     try {
       if (
         admin &&
@@ -78,10 +98,18 @@ export default function AnalysisPage() {
         const started = Date.now();
         let prepare: boolean = true;
         while (!controller.signal.aborted) {
-          const result: ReportStatus = await api<ReportStatus>(path, {
-            method: prepare ? "POST" : "GET",
-            signal: controller.signal,
-          });
+          let result: ReportStatus;
+          try {
+            result = await api<ReportStatus>(path, {
+              method: prepare ? "POST" : "GET",
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+            });
+          } catch (error) {
+            if (!temporaryFailure(error) || Date.now() - started > 240000) throw error;
+            setProgress("报告服务连接延迟，正在重试…");
+            await wait(4000, controller.signal);
+            continue;
+          }
           if (controller.signal.aborted) return;
           if (result.status === "ready" && result.report) {
             setResult(result.report);
@@ -90,19 +118,9 @@ export default function AnalysisPage() {
           if (result.status === "failed") throw new Error(result.message);
           if (Date.now() - started > 240000)
             throw new Error("模型任务仍在处理中，稍后再次点击可读取结果。");
-          setProgress(result.message || "等待活动性报告…");
+          setProgress(result.message || "等待智能解读报告…");
           prepare = result.status === "idle" || result.status === "deferred";
-          await new Promise<void>((resolve) => {
-            const stop = () => {
-              clearTimeout(timer);
-              resolve();
-            };
-            const timer = setTimeout(() => {
-              controller.signal.removeEventListener("abort", stop);
-              resolve();
-            }, 1500);
-            controller.signal.addEventListener("abort", stop, { once: true });
-          });
+          await wait(1500, controller.signal);
         }
       }
     } catch (e) {
@@ -120,8 +138,8 @@ export default function AnalysisPage() {
     <>
       <div className="page-heading">
         <div>
-          <h1>地震活动性分析</h1>
-          <p>结合目录统计和 DeepSeek 生成活动性分析报告</p>
+          <h1>智能解读</h1>
+          <p>结合目录统计和 DeepSeek 生成智能解读报告</p>
         </div>
         <select
           aria-label="分析时间范围"
@@ -264,7 +282,7 @@ export default function AnalysisPage() {
               disabled={busy}
               onClick={() => void run()}
             >
-              {busy ? "分析中…" : "生成活动性报告"}
+              {busy ? "分析中…" : "生成智能解读报告"}
               <ArrowRight size={15} />
             </button>
             {error && (
@@ -281,7 +299,7 @@ export default function AnalysisPage() {
             <span className="teal">
               {result?.mode === "llm" ? result.model : "统计分析"}
             </span>
-            {busy && (
+            {progress && (
               <p role="status" className="analysis-progress">
                 {progress}
               </p>

@@ -9,7 +9,7 @@ from .web import mount_web
 from .version import VERSION
 
 app = FastAPI(
-    title="SeismicX 自动编目平台",
+    title="观澜 · 地震自动编目平台",
     version=VERSION,
     lifespan=lifespan,
     docs_url=None,

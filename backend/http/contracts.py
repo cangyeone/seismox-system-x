@@ -20,8 +20,10 @@ DESCRIPTIONS = {
     "services_health": "管理员健康快照：status,services,shards,queues,scientific_jobs,disk_free_gb,disk_low；degraded 仍返回 200。",
     "diagnostics": "最近脱敏诊断：entries,scope,notice；最多 200 条，含 request_id、模块、HTTP 状态、耗时或守护恢复记录。轮转日志不替代科学修改审计。",
     "overview": "公开概览：platform_name,stations,enabled,online,events_24h,candidates,latency_s,sources,collector,worker,edge,time。",
+    "dashboard": "显示网关持有的最近公开监测数据。overview、stations、events 各自刷新。updated_at 按字段记录最近成功时间，delayed 列出当前延迟或未加载的字段。",
     "broadcast_feed": "实时演播列表：events,notices,cursor,sources；after 使用上次 cursor 增量读取通知；事件列表每次刷新。",
     "broadcast_brief": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。",
+    "event_literature": "按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。",
     "list_stations": "台站数组：id,network,station,location,channel,latitude,longitude,elevation_m,name,provider,enabled,last_sample,last_received,latency_s,status,error。状态 disabled/online/stale/waiting。",
     "add_station": "创建台站并审计，返回台站字段及 id/updated_at；id=网络.台站.位置。重复 409。",
     "edit_station": "全量提交 StationInput，虽为 PATCH 仍需必填字段。返回 id 和提交字段；不能修改标识，修改与审计同一事务。",
@@ -56,7 +58,7 @@ DESCRIPTIONS = {
     "broadcast_waves": "GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready/deferred/unavailable，ready 包含 waves；无数据时明确不可用，不生成模拟波形。",
     "waveform": "返回真实波形显示包，见返回字典约定；points 400–6000，start/end 为带时区时间，窗口最多 1800 秒；不可用 502。",
     "analysis": "返回 statistics 与分析说明（详见开发手册）；use_llm=false 可公开统计，true 必须管理员；模型不可用 502，不篡改目录。",
-    "catalog_report": "GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。",
+    "catalog_report": "GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。",
     "relay_model": "兼容的服务端专用转发，需要 X-SeismicX-Relay；返回 payload,model,output_limit。输入 system+user 两条消息，总预算严格小于 7900；非公开自由代理。",
 }
 
@@ -76,7 +78,7 @@ def enrich(raw):
             handler = op["operationId"].split("_api_", 1)[0]
             op["description"] = DESCRIPTIONS[handler]
             access = access_for(path, method)
-            op["x-module"] = service_for(path, method.upper())
+            op["x-module"] = "display" if path == "/api/dashboard" else service_for(path, method.upper())
             op["tags"] = [op["x-module"]]
             op["x-access"] = access
             op["security"] = (

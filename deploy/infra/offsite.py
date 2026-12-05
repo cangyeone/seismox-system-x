@@ -17,10 +17,16 @@ import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
+
+if __package__:
+    from .backup_window import BackupDeferred, full_window, guarded_run
+else:
+    from backup_window import BackupDeferred, full_window, guarded_run
 
 
-def run(args, **kw):
-    return subprocess.run([str(a) for a in args], check=True, timeout=7200, **kw)
+def run(args, *, timeout=7200, **kw):
+    return subprocess.run([str(a) for a in args], check=True, timeout=timeout, **kw)
 
 
 def write_status(root, value):
@@ -46,6 +52,20 @@ def record_failure(root):
     except BlockingIOError:
         # Another backup owns the lock; do not overwrite its status.
         raise
+    except BackupDeferred as exc:
+        try:
+            previous = json.loads((root / "status.json").read_text())
+        except (OSError, ValueError):
+            previous = {}
+        write_status(
+            root,
+            {
+                **previous,
+                "checked_at": time.time(),
+                "deferred": str(exc),
+                "state": "deferred",
+            },
+        )
     except Exception as exc:
         try:
             previous = json.loads((root / "status.json").read_text())
@@ -82,26 +102,48 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             run([restic, "init"], env=env)
         ssh = ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host]
         remote_path = shlex.quote(remote)
-        # Fresh physical/complete snapshot daily; intermediate runs copy continuous WAL as well.
-        query = f"{remote_path}/venv/bin/python -c \"import json,pathlib,time; p=pathlib.Path('{remote}/runtime/backup-status.json'); d=json.loads(p.read_text()) if p.exists() else {{}}; print(d.get('snapshot','') if d.get('ok') and time.time()-d.get('last_success',0)<86400 else '')\""
-        existing = run([*ssh, query], capture_output=True, text=True).stdout.strip()
-        if not existing:
-            result = run(
-                [
-                    *ssh,
-                    f"{remote_path}/venv/bin/python {remote_path}/app/deploy/infra/backup.py --root {remote_path} prepare",
-                ],
+        remote_program = (
+            f"/usr/sbin/taskpolicy -b {remote_path}/venv/bin/python "
+            f"{remote_path}/app/deploy/infra/backup.py --root {remote_path}"
+        )
+
+        def remote_backup(action, *, timeout=10):
+            result = subprocess.run(
+                [*ssh, f"{remote_program} {action}"],
                 capture_output=True,
                 text=True,
+                timeout=timeout,
             )
-            existing = result.stdout.strip().splitlines()[-1]
-        if not existing or Path(existing).name != existing:
-            raise ValueError("Invalid source snapshot")
+            if result.returncode == 75:
+                raise BackupDeferred(result.stdout.strip() or "source_busy")
+            result.check_returncode()
+            return result.stdout.strip()
+
+        def check_source():
+            try:
+                remote_backup("probe")
+            except subprocess.SubprocessError as error:
+                raise BackupDeferred("source_health_check_failed") from error
+
         stage = root / "staging"
         stage.mkdir(mode=0o700, exist_ok=True)
         checkpoint = root / "full-status.json"
         prior = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
-        full = prior.get("snapshot") != existing
+        existing = prior.get("snapshot")
+        if full_window(minimum_minutes=15):
+            snapshots = json.loads(remote_backup("inventory"))
+            latest = snapshots[-1] if snapshots else None
+            prepared = (
+                datetime.strptime(latest, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+                if latest
+                else None
+            )
+            if not prepared or time.time() - prepared.timestamp() >= 86400:
+                latest = remote_backup("prepare", timeout=95 * 60)
+            existing = latest
+        if not existing or Path(existing).name != existing:
+            raise BackupDeferred("waiting_for_verified_full_backup")
+        full = existing != prior.get("snapshot")
         transfers = [(f"{remote}/infra/wal/", stage / "wal")]
         if full:
             transfers.insert(
@@ -111,17 +153,28 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
         # is removed after encryption. A daily base snapshot is never re-pulled every 15m.
         for source, target in transfers:
             target.mkdir(exist_ok=True)
-            run(
+
+            def check_transfer():
+                if full and not full_window():
+                    raise BackupDeferred("full_backup_window_ended")
+                check_source()
+
+            guarded_run(
                 [
                     "/usr/bin/rsync",
-                    "-az",
+                    "-a",
                     "--delete",
+                    "--partial-dir=.rsync-partial",
+                    "--bwlimit=4096",
                     "--timeout=120",
                     "-e",
                     "ssh -o BatchMode=yes -o ConnectTimeout=10",
                     host + ":" + source,
                     target,
-                ]
+                ],
+                check_transfer,
+                timeout=5400,
+                interval=10,
             )
         if full:
             manifest_path = stage / "snapshot/manifest.json"
@@ -152,49 +205,43 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
                 "full" if full else "wal",
                 "--tag",
                 existing,
+                "--exclude",
+                ".rsync-partial",
                 stage if full else stage / "wal",
             ],
             env=env,
         )
-        run([restic, "check"], env=env)
-        run(
-            [
-                *ssh,
-                f"{remote_path}/venv/bin/python {remote_path}/app/deploy/infra/backup.py --root {remote_path} receipt --snapshot {shlex.quote(existing)}",
-            ]
-        )
         if full:
+            run([restic, "check"], env=env)
+            remote_backup(f"receipt --snapshot {shlex.quote(existing)}", timeout=300)
             checkpoint.write_text(
                 json.dumps({"snapshot": existing, "verified_at": time.time()})
             )
             checkpoint.chmod(0o600)
-        # Keep daily/weekly/monthly restore points. Prune only after a confirmed new snapshot.
-        run(
-            [
-                restic,
-                "forget",
-                "--tag",
-                "seismicx",
-                # Snapshot-ID tags are provenance, not retention groups. Grouping
-                # by tags would keep every dated snapshot forever. The source
-                # paths keep full backups and WAL-only backups in separate groups.
-                "--group-by",
-                "host,paths",
-                "--keep-hourly",
-                "24",
-                "--keep-daily",
-                "7",
-                "--keep-weekly",
-                "4",
-                "--keep-monthly",
-                "3",
-                "--prune",
-            ],
-            env=env,
-        )
+        # Pruning and restore drills run only after verifying a new full backup.
+        if full:
+            run(
+                [
+                    restic,
+                    "forget",
+                    "--tag",
+                    "seismicx",
+                    # Snapshot-ID tags are provenance, not retention groups. Grouping
+                    # by tags would keep every dated snapshot forever. The source
+                    # paths keep full backups and WAL-only backups in separate groups.
+                    "--group-by",
+                    "host,paths",
+                    "--keep-within-hourly",
+                    "24h",
+                    "--keep-daily",
+                    "2",
+                    "--prune",
+                ],
+                env=env,
+            )
         last_drill = root / "restore-status.json"
         previous = json.loads(last_drill.read_text()) if last_drill.exists() else {}
-        if time.time() - previous.get("last_success", 0) > 7 * 86400:
+        if full and time.time() - previous.get("last_success", 0) > 7 * 86400:
             from restore_drill import verify_files, restore
 
             restored = root / "restore-export"
@@ -237,7 +284,7 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             )
             shutil.rmtree(restored)
             shutil.rmtree(work)
-        if (stage / "snapshot").exists():
+        if full and (stage / "snapshot").exists():
             shutil.rmtree(stage / "snapshot")
         value = {
             "ok": True,

@@ -14,7 +14,8 @@
             "default": "local",
             "enum": [
               "local",
-              "cloud"
+              "cloud",
+              "activity"
             ],
             "title": "Provider",
             "type": "string"
@@ -2284,7 +2285,7 @@
     },
     "/api/analysis/report": {
       "get": {
-        "description": "GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。",
+        "description": "GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。",
         "operationId": "catalog_report_api_analysis_report_get",
         "parameters": [
           {
@@ -2420,7 +2421,7 @@
         "x-retry": "bounded-backoff"
       },
       "post": {
-        "description": "GET 读缓存、POST 幂等排队，status=idle/queued/building/ready/deferred/failed；ready 含 Markdown 报告；仅使用配置的本地模型。days 仅 1/7/30/3650。",
+        "description": "GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。",
         "operationId": "catalog_report_api_analysis_report_post",
         "parameters": [
           {
@@ -3863,6 +3864,133 @@
         "x-retry": "read-before-retry"
       }
     },
+    "/api/broadcast/events/{eid}/literature": {
+      "get": {
+        "description": "按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。",
+        "operationId": "event_literature_api_broadcast_events__eid__literature_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Event Literature",
+        "tags": [
+          "api"
+        ],
+        "x-access": "public",
+        "x-module": "api",
+        "x-retry": "bounded-backoff"
+      }
+    },
     "/api/broadcast/events/{eid}/waves": {
       "get": {
         "description": "GET 查缓存，POST 幂等准备真实波形。status=idle/queued/pending/ready/deferred/unavailable，ready 包含 waves；无数据时明确不可用，不生成模拟波形。",
@@ -4450,6 +4578,104 @@
         ],
         "x-access": "public",
         "x-module": "api",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "description": "显示网关持有的最近公开监测数据。overview、stations、events 各自刷新。updated_at 按字段记录最近成功时间，delayed 列出当前延迟或未加载的字段。",
+        "operationId": "dashboard_api_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Dashboard",
+        "tags": [
+          "display"
+        ],
+        "x-access": "public",
+        "x-module": "display",
         "x-retry": "bounded-backoff"
       }
     },

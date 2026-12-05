@@ -39,7 +39,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v7:" + stamp + ":" + fingerprint(event)
+    return "brief-v8:" + stamp + ":" + fingerprint(event)
 
 
 class BriefService:
@@ -104,7 +104,9 @@ class BriefService:
         )
         from .analysis import complete
         from .brief_search import geology_matches_region, research_deepseek
+        from .event_literature import EventLiterature
 
+        literature = EventLiterature()
         while True:
             try:
                 key, event, profile = await self.ai_queue.get()
@@ -125,12 +127,35 @@ class BriefService:
                 if model_profile() != profile:
                     continue
                 self.last_ai = time.monotonic()
-                save(key, {"status": "building", "stage": "searching", "provider": provider})
+                save(
+                    key,
+                    {"status": "building", "stage": "searching", "provider": provider},
+                )
                 research_event = (
                     research_deepseek if profile["search"] == "deepseek" else research
                 )
-                materials = await research_event(event)
-                context = {k: v for k, v in materials.items() if k != "web_evidence"}
+                materials, references = await asyncio.gather(
+                    research_event(event), literature.get(event)
+                )
+                papers = references["papers"][:2]
+                materials["literature_evidence"] = [
+                    {"title": paper["title"], "excerpt": paper["excerpt"][:200]}
+                    for paper in papers
+                ]
+                materials["sources"].extend(
+                    {
+                        "title": paper["title"],
+                        "url": paper["summary_url"],
+                        "kind": "literature",
+                        "retrieved_at": now(),
+                    }
+                    for paper in papers
+                )
+                context = {
+                    k: v
+                    for k, v in materials.items()
+                    if k not in {"web_evidence", "literature_evidence"}
+                }
                 save(
                     key,
                     {
@@ -149,12 +174,11 @@ class BriefService:
                 )
                 if profile["search"] == "deepseek":
                     if (
-                        not materials["web_evidence"].get("geology")
-                        or not geology_matches_region(
-                            prose["geology"], materials["geology_region"]
-                        )
+                        not materials["web_evidence"].get("geology") and not papers
+                    ) or not geology_matches_region(
+                        prose["geology"], materials["geology_region"]
                     ):
-                        prose["geology"] = context["geology"]
+                        prose["geology"] = ""
                 save(
                     key,
                     {

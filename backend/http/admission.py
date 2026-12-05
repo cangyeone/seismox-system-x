@@ -17,7 +17,7 @@ class ModuleAdmission:
         if (
             scope["type"] != "http"
             or not path.startswith("/api/")
-            or path == "/api/health"
+            or path in {"/api/health", "/api/dashboard"}
         ):
             await self.app(scope, receive, send)
             return

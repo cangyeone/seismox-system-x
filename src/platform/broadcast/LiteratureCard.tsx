@@ -10,11 +10,7 @@ interface LiteratureResult {
   papers: {
     id: string;
     title: string;
-    journal: string;
-    year: string;
-    page?: number;
-    intro: string;
-    excerpt: string;
+    authors?: string;
     summary_url: string;
   }[];
 }
@@ -53,9 +49,7 @@ export default function LiteratureCard({ event }: { event: Quake }) {
       {result?.papers.map((paper) => (
         <article className="literature-paper" key={paper.summary_url}>
           <h4><a href={paper.summary_url} target="_blank" rel="noreferrer">{paper.title} <ExternalLink size={11} /></a></h4>
-          <small>{[paper.journal, paper.year, paper.page ? `第 ${paper.page} 页` : ""].filter(Boolean).join(" · ")}</small>
-          <p><strong>一句简介 </strong>{paper.intro}</p>
-          <blockquote>{paper.excerpt}</blockquote>
+          {paper.authors && <small>{paper.authors.split("、").map((name) => name.trim()).filter(Boolean).slice(0, 2).join("、")}</small>}
         </article>
       ))}
     </>

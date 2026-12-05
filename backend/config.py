@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     llm_context_tokens: int = 7900
     llm_output_tokens: int = 1400
     activity_llm_api_key: SecretStr = SecretStr("")
+    activity_llm_output_tokens: int = Field(default=12000, ge=1000, le=393216)
     deepseek_api_key: SecretStr = SecretStr("")
     literature_base_url: str = ""
     seedlink_server: str = "geofon.gfz.de:18000"
@@ -69,7 +70,7 @@ class Settings(BaseSettings):
     queue_capacity: int = 128
     waveform_retention_days: int = 7
     waveform_disk_limit_gb: float = 10
-    platform_name: str = "SeismicX 边缘推理平台"
+    platform_name: str = "观澜"
     inference_backend: str = "cpu"
     npu_model: Path = ROOT / "runtime/models/pnsn_b8_f16.bmodel"
     npu_library: Path = ROOT / "runtime/models/libseismicx_npu.so"

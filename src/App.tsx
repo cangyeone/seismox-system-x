@@ -37,11 +37,10 @@ import {
   Sun,
   X,
   Signal,
-  ChevronRight,
   Cpu,
 } from "lucide-react";
 import type { Quake, Station, Overview, Job } from "./platform/types";
-import { api, post, patch, time, value, download } from "./platform/api";
+import { api, ApiError, post, patch, time, value, download } from "./platform/api";
 import { Badge, Empty } from "./platform/ui";
 import WorldMap from "./platform/Map";
 import { CatalogTable } from "./platform/Catalog";
@@ -57,10 +56,17 @@ const navigation = [
   { id: "catalog", label: "地震目录", icon: Table2 },
   { id: "review", label: "人工复核", icon: CheckSquare },
   { id: "history", label: "历史监测", icon: History },
-  { id: "analysis", label: "活动性分析", icon: ChartNoAxesCombined },
+  { id: "analysis", label: "智能解读", icon: ChartNoAxesCombined },
   { id: "settings", label: "后台管理", icon: Database },
 ];
 const themeKey = "seismicx-color-theme";
+type Dashboard = {
+  overview?: Overview;
+  stations?: Station[];
+  events?: { items: Quake[]; total: number };
+  updated_at: Record<string, string>;
+  delayed: string[];
+};
 function loadTheme(): "dark" | "light" {
   try {
     return localStorage.getItem(themeKey) === "light" ? "light" : "dark";
@@ -70,6 +76,7 @@ function loadTheme(): "dark" | "light" {
 }
 export default function App() {
   const [theme, setTheme] = useState(loadTheme);
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -137,25 +144,49 @@ export default function App() {
   const requestVersion = useRef(0);
   const reload = useCallback(async (signal = AbortSignal.timeout(12000)) => {
     const version = ++requestVersion.current;
+    if (page === "overview") {
+      try {
+        const data = await api<Dashboard>("/dashboard", { signal });
+        if (signal.aborted || version !== requestVersion.current) return;
+        if (data.overview) setOverview(data.overview);
+        if (data.stations) setStations(data.stations);
+        if (data.events) {
+          setEvents(data.events.items);
+          setTotal(data.events.total);
+        }
+        const oldest = data.delayed.map((key) => data.updated_at[key]).filter(Boolean).sort()[0];
+        setDataError(data.delayed.length
+          ? oldest ? `监测数据更新延迟 · 最近可用记录 ${time(oldest)} UTC` : "正在同步监测数据…"
+          : "");
+        return;
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) {
+          if (signal.reason?.name !== "AbortError" && version === requestVersion.current) {
+            setDataError("监测数据更新延迟，正在重新连接…");
+          }
+          return;
+        }
+      }
+    }
     const [e, s, o, j] = await Promise.allSettled([
-      api<{ items: Quake[]; total: number }>(
+      (page === "overview" || page === "catalog" || (admin && ["review", "history"].includes(page))) ? api<{ items: Quake[]; total: number }>(
         `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}&quality=${qualityFilter}&event_type=${eventType}`,
         { signal },
-      ),
-      api<Station[]>("/stations", { signal }),
-      api<Overview>("/overview", { signal }),
+      ) : Promise.resolve(null),
+      ["overview", "stations"].includes(page) ? api<Station[]>("/stations", { signal }) : Promise.resolve(null),
+      page === "overview" ? api<Overview>("/overview", { signal }) : Promise.resolve(null),
       admin && (page === "settings" || page === "review")
         ? api<Job[]>("/jobs", { signal })
-        : Promise.resolve([] as Job[]),
+        : Promise.resolve(null),
     ]);
     if (version !== requestVersion.current || signal.reason?.name === "AbortError") return;
-    if (e.status === "fulfilled") {
+    if (e.status === "fulfilled" && e.value) {
       setEvents(e.value.items);
       setTotal(e.value.total);
     }
-    if (s.status === "fulfilled") setStations(s.value);
-    if (o.status === "fulfilled") setOverview(o.value);
-    if (j.status === "fulfilled") setJobs(j.value);
+    if (s.status === "fulfilled" && s.value) setStations(s.value);
+    if (o.status === "fulfilled" && o.value) setOverview(o.value);
+    if (j.status === "fulfilled" && j.value) setJobs(j.value);
     const missing = [e, s, o, j].flatMap((result, index) =>
       result.status === "rejected" ? [["目录", "台站", "总览", "识别任务"][index]] : [],
     );
@@ -190,6 +221,7 @@ export default function App() {
     setStatus("all");
     setOffset(0);
     setNotice("");
+    setDataError("");
   };
   const onSelect = (e: Quake) => {
     setSelected(e.id);
@@ -242,11 +274,7 @@ export default function App() {
       >
         <header className="workbench-header">
           <div className="brand" title={`SeismicX v${version}`}>
-            SEISMIC <b>X</b>
-            <small>
-              {overview?.platform_name?.replace(/^SeismicX\s*/, "") ||
-                "边缘推理平台"}
-            </small>
+            观澜 <small>SEISMIC X</small>
           </div>
           <nav className="workbench-navigation" aria-label="主导航">
             {navigation
@@ -271,7 +299,7 @@ export default function App() {
           <button
             className="theme-toggle"
             aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={toggleTheme}
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             {theme === "dark" ? "浅色主题" : "深色主题"}
@@ -279,11 +307,6 @@ export default function App() {
         </header>
         <div className="main-shell">
           <header className="topbar">
-            <span className="breadcrumb">
-              观测工作台 <ChevronRight size={14} />{" "}
-              {navigation.find((n) => n.id === page)?.label}
-              {selected && (admin ? " / 事件复核" : " / 事件详情")}
-            </span>
             <div className="topbar-actions">
               {admin && (
                 <button
@@ -305,7 +328,7 @@ export default function App() {
             </div>
           </header>
           <main>
-            {dataError && <div className="alert error-text" role="status">{dataError}</div>}
+            {dataError && <div className="alert" role="status">{dataError}</div>}
             {error && (
               <div className="alert error-text">
                 {error}
@@ -354,6 +377,8 @@ export default function App() {
                     navigate={navigate}
                     onSelect={onSelect}
                     setQuery={setQuery}
+                    theme={theme}
+                    onToggleTheme={toggleTheme}
                   />
                 )}
                 {page === "edge" && <EdgePage />}
@@ -596,6 +621,8 @@ export default function App() {
               controller={broadcast}
               stations={stations}
               onDetail={onSelect}
+              theme={theme}
+              onToggleTheme={toggleTheme}
             />
           </Suspense>,
           document.body,

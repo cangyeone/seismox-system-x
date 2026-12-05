@@ -12,6 +12,7 @@ from .liveness import beat
 from .http.admission import ModuleAdmission
 from .http.trace import RequestTrace
 from .version import VERSION
+from .dashboard import Dashboard
 
 HOP = {
     b"connection",
@@ -50,15 +51,26 @@ async def lifespan(app):
 
     async def heartbeat():
         while True:
-            beat("display")
+            try:
+                await asyncio.to_thread(beat, "display")
+            except OSError:
+                pass
             await asyncio.sleep(2)
 
-    task = asyncio.create_task(heartbeat())
+    app.state.dashboard = Dashboard(
+        app.state.clients["api"],
+        f"http://127.0.0.1:{port_for('api', settings.service_base_port)}",
+    )
+    tasks = [
+        asyncio.create_task(heartbeat()),
+        asyncio.create_task(app.state.dashboard.refresh()),
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(
             *(client.aclose() for client in app.state.clients.values())
         )
@@ -81,6 +93,13 @@ async def security_headers(request, call_next):
 @app.get("/api/health")
 def health():
     return {"status": "ok", "module": "display", "version": VERSION}
+
+
+@app.get("/api/dashboard")
+async def dashboard(request: Request):
+    return JSONResponse(
+        request.app.state.dashboard.snapshot(), headers={"Cache-Control": "no-store"}
+    )
 
 
 @app.api_route(

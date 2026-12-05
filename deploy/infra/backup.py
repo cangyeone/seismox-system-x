@@ -9,10 +9,21 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import subprocess
 import time
+from urllib.request import urlopen
+
+if __package__:
+    from .backup_window import BackupDeferred, full_window, guarded_run
+else:
+    from backup_window import BackupDeferred, full_window, guarded_run
+
+
+PG_BIN = Path("/opt/homebrew/opt/postgresql@18/bin")
+SNAPSHOT = re.compile(r"\d{8}T\d{6}Z")
 
 
 def status(root, name, ok, **extra):
@@ -29,11 +40,67 @@ def status(root, name, ok, **extra):
     tmp.replace(path)
 
 
-def command(args, **kw):
-    subprocess.run([str(a) for a in args], check=True, timeout=1800, **kw)
+def pg_env(root):
+    return {
+        **os.environ,
+        "PGHOST": str(root / "infra/socket"),
+        "PGPORT": "55432",
+        "PGUSER": "seismicx_admin",
+        "PGDATABASE": "seismicx",
+        "PGCONNECT_TIMEOUT": "2",
+    }
+
+
+def probe(root):
+    try:
+        with urlopen("http://127.0.0.1:5012/api/ready", timeout=2) as response:
+            if json.load(response).get("status") != "ready":
+                raise BackupDeferred("catalog_not_ready")
+        result = subprocess.run(
+            [
+                PG_BIN / "psql",
+                "-XwAt",
+                "-c",
+                """
+            SELECT EXISTS (
+              SELECT FROM pg_stat_activity
+              WHERE wait_event IN ('WALInsert','WALWrite','WalWrite','WalSync',
+                                    'BufferContent','DataFileRead','DataFileWrite','DataFileSync')
+              AND state = 'active'
+              AND clock_timestamp() - query_start > interval '2 seconds'
+            );""",
+            ],
+            env={**pg_env(root), "PGOPTIONS": "-c statement_timeout=1500"},
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=True,
+        )
+        if result.stdout.strip() != "f":
+            raise BackupDeferred("postgres_io_wait")
+        for name in ("collector", "worker"):
+            pulse = root / "runtime/heartbeats" / (name + ".json")
+            if pulse.is_file():
+                lease = json.loads(pulse.read_text())
+                if time.time() - lease["time"] > lease["ttl"]:
+                    raise BackupDeferred(f"{name}_progress_stalled")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise BackupDeferred("catalog_probe_slow") from error
+
+
+def inventory(root):
+    paths = (root / "infra/snapshots").glob("*/manifest.json")
+    complete = []
+    for path in paths:
+        if SNAPSHOT.fullmatch(path.parent.name):
+            complete.append(path.parent.name)
+    return sorted(complete)
 
 
 def prepare(root):
+    if not full_window(minimum_minutes=15):
+        raise BackupDeferred("outside_full_backup_window")
+    probe(root)
     # One preparation per volume, even after an offsite SSH caller disconnects.
     with (root / "infra/backup-prepare.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -43,24 +110,28 @@ def prepare(root):
 def _prepare(root):
     parent = os.getppid()
     deadline = time.monotonic() + 90 * 60
+    last_probe = float("-inf")
 
     def check_preparation():
+        nonlocal last_probe
         if parent > 1 and os.getppid() != parent:
-            raise RuntimeError("The backup launcher disconnected")
+            raise BackupDeferred("backup_launcher_disconnected")
+        if not full_window():
+            raise BackupDeferred("full_backup_window_ended")
         if time.monotonic() > deadline:
             raise TimeoutError("Source backup preparation exceeded 90 minutes")
+        if time.monotonic() - last_probe >= 5:
+            probe(root)
+            last_probe = time.monotonic()
+
+    def command(args, **kwargs):
+        guarded_run(args, check_preparation, timeout=1800, **kwargs)
 
     folder = root / "infra/snapshots" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     folder.mkdir(parents=True, mode=0o700)
-    pg = Path("/opt/homebrew/opt/postgresql@18/bin")
+    pg = PG_BIN
     socket = root / "infra/socket"
-    env = {
-        **os.environ,
-        "PGHOST": str(socket),
-        "PGPORT": "55432",
-        "PGUSER": "seismicx_admin",
-        "PGDATABASE": "seismicx",
-    }
+    env = pg_env(root)
     try:
         from dotenv import dotenv_values
 
@@ -87,7 +158,7 @@ def _prepare(root):
                     "-X",
                     "stream",
                     "--checkpoint=spread",
-                    "--max-rate=16M",
+                    "--max-rate=8M",
                 ],
                 env=env,
             )
@@ -100,7 +171,12 @@ def _prepare(root):
                     sqlite3.connect(root / "runtime" / name, timeout=5) as src,
                     sqlite3.connect(folder / name) as dst,
                 ):
-                    src.backup(dst, pages=256, sleep=0.1, progress=lambda *_: check_preparation())
+                    src.backup(
+                        dst,
+                        pages=256,
+                        sleep=0.1,
+                        progress=lambda *_: check_preparation(),
+                    )
                     assert dst.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             with sqlite3.connect(folder / "capture.sqlite3") as capture:
                 offsets = dict(
@@ -214,7 +290,10 @@ def _prepare(root):
         status(root, "backup-status.json", True, snapshot=folder.name)
         return folder
     except Exception as exc:
-        status(root, "backup-status.json", False, error=type(exc).__name__)
+        if isinstance(exc, BackupDeferred):
+            status(root, "backup-status.json", False, deferred=str(exc))
+        else:
+            status(root, "backup-status.json", False, error=type(exc).__name__)
         shutil.rmtree(folder, ignore_errors=True)
         raise
 
@@ -253,10 +332,20 @@ def receive(root, snapshot):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("action", choices=["prepare", "receipt"])
+    parser.add_argument("action", choices=["prepare", "receipt", "probe", "inventory"])
     parser.add_argument("--snapshot")
     args = parser.parse_args()
-    if args.action == "prepare":
-        print(prepare(args.root.resolve()).name)
-    else:
-        receive(args.root.resolve(), args.snapshot)
+    root = args.root.resolve()
+    try:
+        if args.action == "prepare":
+            print(prepare(root).name)
+        elif args.action == "probe":
+            probe(root)
+            print("ready")
+        elif args.action == "inventory":
+            print(json.dumps(inventory(root)))
+        else:
+            receive(root, args.snapshot)
+    except (BackupDeferred, BlockingIOError) as error:
+        print(str(error))
+        raise SystemExit(75) from None

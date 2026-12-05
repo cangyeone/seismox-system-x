@@ -19,6 +19,7 @@ import type { BroadcastController } from "./broadcastState";
 import { lazy, Suspense } from "react";
 const BroadcastStage = lazy(() => import("./broadcast/Stage"));
 import { CatalogTable } from "./Catalog";
+import HomeEventBrief from "./HomeEventBrief";
 export default function OverviewPage({
   overview,
   events,
@@ -27,6 +28,8 @@ export default function OverviewPage({
   onSelect,
   setQuery,
   broadcast,
+  theme,
+  onToggleTheme,
 }: {
   broadcast: BroadcastController;
   overview: Overview | null;
@@ -35,7 +38,10 @@ export default function OverviewPage({
   navigate: (id: string) => void;
   onSelect: (e: Quake) => void;
   setQuery: (s: string) => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }) {
+  const featured = broadcast.activeNotice ?? broadcast.playlist[0] ?? events[0];
   return (
     <>
       <div className="page-heading">
@@ -144,6 +150,8 @@ export default function OverviewPage({
                 controller={broadcast}
                 stations={stations}
                 onDetail={onSelect}
+                theme={theme}
+                onToggleTheme={onToggleTheme}
               />
             </Suspense>
           ) : (
@@ -195,6 +203,9 @@ export default function OverviewPage({
           </div>
         </section>
       </div>
+      {featured && broadcast.mode === "map" && broadcast.settings.showAI && (
+        <HomeEventBrief key={featured.id} event={featured} />
+      )}
       <section className="panel catalog-panel">
         <div className="panel-head">
           <h3>最近事件目录</h3>
