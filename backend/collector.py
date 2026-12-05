@@ -1,17 +1,19 @@
 """Standalone FDSN/SeedLink ingestion; bounded memory, disk limits, live telemetry."""
 
 import argparse
+import json
+import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 from .config import settings
-from .capture_store import init_db, rows, connect, state
+from .capture_store import init_db, rows, connect, telemetry as publish_telemetry
 from .db import now
 from .liveness import beat
 from .storage_state import problem as storage_problem
 
 
 def telemetry(**extra):
-    return state("collector", {"heartbeat": now(), **extra})
+    return publish_telemetry("collector", {"heartbeat": now(), **extra})
 
 
 def poll(args):
@@ -136,35 +138,49 @@ def run_collector(args):
                 beat("collector", ttl=30)
                 children = supervisor.tick()
                 if time.monotonic() - reported >= 2:
-                    statuses = []
-                    for child in children:
-                        item = state(f"collector:shard:{child['shard']}") or {}
-                        statuses.append(
-                            {
-                                **(item if item.get("pid") == child["pid"] else {}),
-                                **child,
-                            }
-                        )
-                    telemetry(
-                        mode="seedlink",
-                        server=args.server,
-                        shards=args.shards,
-                        subscribed=len(rows("SELECT id FROM stations WHERE enabled=1")),
-                        received=sum(s.get("received", 0) for s in statuses),
-                        dropped=sum(s.get("dropped", 0) for s in statuses),
-                        errors=[
-                            str(s.get("error") or s.get("errors"))
-                            for s in statuses
-                            if s.get("error") or s.get("errors")
-                        ],
-                        shard_status=statuses,
-                    )
                     reported = time.monotonic()
+                    report_shards(args, children)
                 time.sleep(0.5)
         finally:
             supervisor.close()
     else:
         poll(args)
+
+
+def report_shards(args, children):
+    try:
+        with connect(timeout=0.2) as db:
+            states = {
+                item["key"]: json.loads(item["value"])
+                for item in db.execute(
+                    "SELECT key,value FROM state WHERE key LIKE 'collector:shard:%'"
+                ).fetchall()
+            }
+            subscribed = db.execute("SELECT count(*) FROM stations WHERE enabled=1").fetchone()[0]
+    except sqlite3.OperationalError as exc:
+        if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+            # Status reporting is optional. Keep all live transport sessions running.
+            return
+        raise
+
+    statuses = []
+    for child in children:
+        item = states.get(f"collector:shard:{child['shard']}", {})
+        statuses.append({**(item if item.get("pid") == child["pid"] else {}), **child})
+    telemetry(
+        mode="seedlink",
+        server=args.server,
+        shards=args.shards,
+        subscribed=subscribed,
+        received=sum(s.get("received", 0) for s in statuses),
+        dropped=sum(s.get("dropped", 0) for s in statuses),
+        errors=[
+            str(s.get("error") or s.get("errors"))
+            for s in statuses
+            if s.get("error") or s.get("errors")
+        ],
+        shard_status=statuses,
+    )
 
 
 if __name__ == "__main__":

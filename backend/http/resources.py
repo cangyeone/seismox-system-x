@@ -16,11 +16,14 @@ async def resources(app, role=None):
         if role in (None, "api"):
             from ..map_tiles import TileCache
             from ..event_literature import EventLiterature
+            from .capture_status import CaptureStatus
 
             app.state.map_tiles = TileCache(settings.data_dir / "map-tiles")
             cleanup.push_async_callback(app.state.map_tiles.close)
             app.state.event_literature = EventLiterature()
             cleanup.push_async_callback(app.state.event_literature.close)
+            app.state.capture_status = CaptureStatus()
+            cleanup.callback(app.state.capture_status.close)
         if role is None:
             # Compatibility composition for tests and the optional aggregate app.
             from ..broadcast import BroadcastService

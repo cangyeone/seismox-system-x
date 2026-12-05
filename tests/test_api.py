@@ -146,6 +146,36 @@ def test_future_station_clock_cannot_look_online_or_improve_network_latency(clie
     assert client.get("/api/stations").json()[0]["status"] == "online"
 
 
+def test_station_status_uses_newer_committed_capture_before_bus_delivery(
+    client, monkeypatch
+):
+    from backend import capture_store
+    from backend.db import connect, now
+    import time
+
+    s = station(client)
+    monkeypatch.setattr(settings, "capture_spool", True)
+    capture_store.init_db()
+    capture_store.sync_stations()
+    current = now()
+    with capture_store.connect() as con:
+        con.execute(
+            "UPDATE stations SET last_sample=?,last_received=? WHERE id=?",
+            (current, current, s["id"]),
+        )
+    deadline = time.monotonic() + 5
+    while client.get("/api/stations").json()[0]["status"] != "online":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert client.get("/api/overview").json()["online"] == 1
+    with connect() as con:
+        con.execute(
+            "UPDATE stations SET last_sample=?,last_received=? WHERE id=?",
+            ("2000-01-01T00:00:00Z", now(), s["id"]),
+        )
+    assert client.get("/api/stations").json()[0]["status"] == "stale"
+
+
 def test_overview_uses_worker_progress_lease_instead_of_stale_database_heartbeat(client):
     from datetime import datetime, timezone
     from backend.db import state

@@ -2,6 +2,8 @@
 
 import time
 import shutil
+import os
+from pathlib import Path
 from .config import settings
 from .capture_store import connect, rows, state
 from .storage_policy import read as policy_read, picker_history
@@ -40,13 +42,14 @@ def _storage_guard():
     root.mkdir(exist_ok=True)
     pinned = {r["path"] for r in rows("SELECT DISTINCT path FROM capture_file_pins")}
     files = []
-    for path in root.glob("*.mseed*"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        try:
-            files.append((path.stat(), path))
-        except FileNotFoundError:
-            pass
+    with os.scandir(root) as entries:
+        for item in entries:
+            if ".mseed" not in item.name or not item.is_file(follow_symlinks=False):
+                continue
+            try:
+                files.append((item.stat(follow_symlinks=False), Path(item.path)))
+            except FileNotFoundError:
+                pass
     used = sum(info.st_size for info, _ in files)
     limit, reserve = policy.local_max_gb * GIB, policy.local_reserve_gb * GIB
     free = shutil.disk_usage(settings.data_dir).free

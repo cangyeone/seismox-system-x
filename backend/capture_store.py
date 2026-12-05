@@ -6,16 +6,18 @@ central database, even after restarting during an outage. Disabled in SQLite dev
 
 import json
 from pathlib import Path
+import sqlite3
 from .config import settings
 from . import db as central
 
 
-def connect(*, timeout=5):
-    return (
-        central._connection(path=settings.data_dir / "capture.sqlite3", timeout=timeout)
-        if settings.capture_spool
-        else central.connect(timeout=timeout)
-    )
+def connect(*, timeout=None):
+    if settings.capture_spool:
+        return central._connection(
+            path=settings.data_dir / "capture.sqlite3",
+            timeout=25 if timeout is None else timeout,
+        )
+    return central.connect(timeout=5 if timeout is None else timeout)
 
 
 def init_db():
@@ -38,9 +40,9 @@ def rows(sql, params=()):
         return [dict(r) for r in db.execute(sql, params).fetchall()]
 
 
-def state(key, value=None):
+def state(key, value=None, *, timeout=None):
     if value is not None:
-        with connect() as db:
+        with connect(timeout=timeout) as db:
             db.execute(
                 "INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)),
@@ -48,6 +50,18 @@ def state(key, value=None):
         return value
     found = rows("SELECT value FROM state WHERE key=?", (key,))
     return json.loads(found[0]["value"]) if found else None
+
+
+def telemetry(key, value):
+    # The progress lease is independent of SQLite; skip a busy status write.
+    try:
+        return state(key, value, timeout=0.2)
+    except sqlite3.OperationalError as error:
+        if (getattr(error, "sqlite_errorcode", 0) & 0xFF) not in {
+            sqlite3.SQLITE_BUSY,
+            sqlite3.SQLITE_LOCKED,
+        }:
+            raise
 
 
 def sync_stations():

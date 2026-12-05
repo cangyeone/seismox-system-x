@@ -3,7 +3,7 @@
 import time
 from .waveform_storage import storage_guard
 from .storage_state import problem as problem
-from .capture_store import init_db, state
+from .capture_store import init_db, telemetry
 from .db import now
 from .liveness import beat
 from .service_runtime import service_lock
@@ -16,9 +16,9 @@ def main():
             beat("storage", ttl=180, phase="checking")
             try:
                 storage_guard()
-                state("collector-storage", {"error": None, "checked_at": now()})
+                telemetry("collector-storage", {"error": None, "checked_at": now()})
             except Exception as exc:
-                state(
+                telemetry(
                     "collector-storage", {"error": str(exc)[:500], "checked_at": now()}
                 )
             beat("storage", ttl=90, phase="idle")

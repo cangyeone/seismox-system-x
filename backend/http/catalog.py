@@ -101,8 +101,9 @@ def services_health():
 
 
 @router.get("/api/overview")
-def overview():
-    stations = list_stations()
+def overview(request: Request):
+    captured, collector = request.app.state.capture_status.snapshot
+    stations = station_inventory(captured)
     from datetime import timedelta
 
     cutoff = (
@@ -143,7 +144,7 @@ def overview():
             "cenc": public_status(state("source:cenc")),
             "stations": public_status(state("source:stations")),
         },
-        "collector": public_status(state("collector")),
+        "collector": public_status(collector if settings.capture_spool else state("collector")),
         "worker": worker_status(),
         "time": now(),
     }
@@ -181,10 +182,17 @@ async def event_literature(eid: str, request: Request):
 
 
 @router.get("/api/stations")
-def list_stations():
+def list_stations(request: Request):
+    return station_inventory(request.app.state.capture_status.snapshot[0])
+
+
+def station_inventory(captured):
     result = rows("SELECT * FROM stations ORDER BY enabled DESC,network,station")
     clock = datetime.now(timezone.utc)
     for s in result:
+        live = captured.get(s["id"])
+        if live and live["last_received"] > (s["last_received"] or ""):
+            s.update(live)
         s["error"] = "采集暂不可用" if s["error"] else None
         delta = (
             (
@@ -392,7 +400,7 @@ def event_detail(eid: str, request: Request):
             pick.pop("waveform_path", None)
     from obspy.geodetics import gps2dist_azimuth
 
-    nearby = list_stations()
+    nearby = station_inventory(request.app.state.capture_status.snapshot[0])
     for s in nearby:
         s["distance_km"] = (
             gps2dist_azimuth(
