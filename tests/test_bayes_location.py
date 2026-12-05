@@ -98,6 +98,162 @@ def test_contract_does_not_mix_degrees_kilometres_or_projection():
         validate_selection(values, record)
 
 
+def test_layered_first_arrivals_include_transmission_and_moho_head_wave(neural):
+    from backend.location.models import make_model
+
+    meta = contract("projected", layer_profile="iasp91-crust-mantle-v1")
+    model = make_model(meta, 0)
+    xr = neural.tensor([[0.0, 0.0, -1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    xs = neural.tensor(
+        [[0.0, 0.0, 25.0], [450.0, 0.0, 0.0], [5.0, 5.0, 2.0]], requires_grad=True
+    )
+    predictions = model(xr, xs)
+    speeds = np.array([[5.80, 6.50, 8.04], [3.36, 3.75, 4.47]])
+    np.testing.assert_allclose(
+        predictions[0].detach(), 21 / speeds[:, 0] + 5 / speeds[:, 1], atol=1e-5
+    )
+    moho = 450 / speeds[:, 2] + (
+        2
+        * np.array([20, 15])
+        * np.sqrt(1 - (speeds[:, :2] / speeds[:, 2:]) ** 2)
+        / speeds[:, :2]
+    ).sum(axis=1)
+    np.testing.assert_allclose(predictions[1].detach(), moho, atol=1e-5)
+    np.testing.assert_allclose(
+        predictions[2].detach(), np.sqrt(54) / speeds[:, 0], atol=1e-5
+    )
+    predictions.sum().backward()
+    assert bool(neural.isfinite(xs.grad).all())
+    assert meta.architecture == "seismicx-layered-projected-v1"
+
+
+@pytest.mark.parametrize("mode", ["geographic", "projected"])
+def test_layered_locator_recovers_origin_and_posterior(neural, tmp_path, mode):
+    from backend.location.models import make_model, predict
+    from backend.location.runner import infer_event, RegionalCoverageError
+
+    meta = contract(mode, layer_profile="iasp91-crust-mantle-v1")
+    model = make_model(meta, 0)
+    coords = Coordinates(meta)
+    receivers = np.array(
+        [
+            [0, -0.03, -0.5],
+            [-0.04, 0.01, -0.2],
+            [0.07, 0.06, -0.3],
+            [-0.11, -0.08, -0.7],
+            [0.12, -0.18, -0.5],
+            [-0.17, 0.10, -0.4],
+            [0.20, 0.10, 0],
+            [-0.16, -0.16, -0.2],
+        ]
+    )
+    source = np.array([0.02, -0.01, 12])
+    rr = coords.from_geographic(receivers, station=True)
+    ss = coords.from_geographic(np.repeat(source[None], len(rr), axis=0))
+    residual_origin = -2.4
+    arrivals = predict(model, meta, rr, ss) + residual_origin
+    reference = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    event = dict(
+        event_id="layered",
+        reference=reference,
+        tp=arrivals[:, 0],
+        ts=arrivals[:, 1],
+        geographic=receivers,
+        input_picks=16,
+        used_picks=16,
+        phase_choices=[],
+    )
+    values = Location(
+        samples=240,
+        burn=120,
+        thin=2,
+        pool_size=10,
+        refine_top=2,
+        init_steps=65,
+        proposal_km=0.8,
+        residual_model="student_t",
+    ).model_dump()
+    result = infer_event(model, meta, event, values, tmp_path / "posterior")
+    np.testing.assert_allclose(
+        [result["longitude"], result["latitude"]], source[:2], atol=0.02
+    )
+    assert abs(result["depth_km"] - source[2]) < 2.5
+    origin = datetime.fromisoformat(result["origin_time"])
+    assert abs((origin - reference).total_seconds() - residual_origin) < 0.5
+    assert result["location_detail"]["layer_profile"] == "iasp91-crust-mantle-v1"
+    assert (tmp_path / "posterior/posterior.npz").exists()
+    receivers[0, 0] = 20
+    with pytest.raises(RegionalCoverageError, match="台站超出"):
+        infer_event(model, meta, event, values, tmp_path / "unsupported")
+
+
+def test_layered_job_records_grid_fallback_for_events_outside_model(isolated, neural):
+    from backend.algorithms import run_skill, velocity_file, write_csv
+    from backend.location.registry import register
+    from backend.location.service import locate, method, model_name
+    from backend.runtime_settings import UpdateConfig, RuntimeConfig, save, task_config
+
+    if not (settings.skill_dir / "scripts/seismicx_catalog.py").is_file():
+        pytest.skip("Install the catalog skill for the real grid fallback")
+    artifact = isolated / "regional.pt"
+    checkpoint(artifact, "geographic", neural, layer_profile="iasp91-crust-mantle-v1")
+    register(artifact, "limited", "Local layered model")
+    configuration = RuntimeConfig(
+        location=Location(
+            method="bayes", geographic_model_id="limited", phase_policy="first_arrival"
+        )
+    )
+    save(UpdateConfig(revision=0, config=configuration), "test")
+    data = task_config({})
+    origin = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    stations = []
+    picks = []
+    for index, (dx, dy) in enumerate(
+        [(0.08, 0), (-0.12, 0.01), (0, 0.17), (0.04, -0.23)]
+    ):
+        code = f"T{index}"
+        stations.append(
+            dict(
+                network="ZZ",
+                station=code,
+                station_id=f"ZZ.{code}.",
+                location="",
+                latitude=dy,
+                longitude=20 + dx,
+                elevation_m=0,
+            )
+        )
+        for phase, speed in [("P", 6.2), ("S", 3.5)]:
+            time = origin + timedelta(
+                seconds=np.sqrt((111 * dx) ** 2 + (111 * dy) ** 2 + 64) / speed
+            )
+            picks.append(
+                dict(
+                    event_id="outside",
+                    network="ZZ",
+                    station=code,
+                    location="",
+                    phase=phase,
+                    time=time.isoformat(),
+                )
+            )
+    stations_path, picks_path = isolated / "stations.csv", isolated / "picks.csv"
+    write_csv(stations_path, stations)
+    write_csv(picks_path, picks)
+    (result,) = locate(
+        picks=picks_path,
+        stations=stations_path,
+        velocity=velocity_file(isolated, data),
+        work=isolated,
+        data=data,
+        run_skill=run_skill,
+    )
+    assert result["event_id"] == "outside"
+    assert "台站超出" in result["location_detail"]["fallback"]
+    assert method(data, result, automatic=True).endswith("grid")
+    assert model_name(data, result) == data["velocity_name"]
+
+
 @pytest.mark.parametrize("kind", ["AEQD", "UTM"])
 def test_projection_metre_km_offsets_inverse_and_signed_elevation(kind):
     pytest.importorskip("pyproj")

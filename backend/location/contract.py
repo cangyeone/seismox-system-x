@@ -41,6 +41,7 @@ class ModelContract(Strict):
     projection: Projection | None = None
     depth_datum: Literal["mean_sea_level"] = "mean_sea_level"
     phase_definition: Literal["first_arrival", "unspecified"] = "unspecified"
+    layer_profile: Literal["iasp91-crust-mantle-v1"] | None = None
 
     @model_validator(mode="after")
     def coherent(self):
@@ -56,16 +57,25 @@ class ModelContract(Strict):
                     raise ValueError(
                         "经纬度模型要求经度在 ±180、纬度在 ±89 度内；跨日期线请分区"
                     )
-                if any(b - a > 60 for a, b in bounds[:2]):
+                if not self.layer_profile and any(b - a > 60 for a, b in bounds[:2]):
                     raise ValueError("单个经纬度模型限区域范围，每个水平轴不超过 60 度")
             if bounds[2][0] < -20 or bounds[2][1] > 800:
                 raise ValueError("深度范围须在 -20 至 800 km 内，正值向下")
         if (self.projection is not None) != (self.coordinate_mode == "projected"):
             raise ValueError("投影模型必须绑定投影参数；经纬度模型不能携带投影配置")
+        if self.layer_profile and (
+            self.phase_definition != "first_arrival"
+            or self.source_bounds[2][0] < 0
+            or self.source_bounds[2][1] > 70
+            or self.receiver_bounds[2][1] > 20
+        ):
+            raise ValueError("层状走时仅支持 P/S 首波、0–70 km 震源和浅层台站")
         return self
 
     @property
     def architecture(self):
+        if self.layer_profile:
+            return f"seismicx-layered-{self.coordinate_mode}-v1"
         return (
             "bayesloc-projected-v1"
             if self.coordinate_mode == "projected"

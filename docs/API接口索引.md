@@ -264,7 +264,7 @@ Event 加 picks,stations,audit；stations 含 distance_km。匿名用户 audit=[
 
 模块 `review` · 权限 `admin` · 操作 `relocate_job_api_events__eid__relocate_post`
 
-提交定位任务，202 返回 {id,status:queued}；算法、走时模型哈希、坐标模式、后验质量结果进入目录与证据；定位配置在后台选择。
+提交定位任务，202 返回 {id,status:queued}；算法、走时模型哈希、坐标模式、后验质量结果进入目录与证据；区域层状模型无法覆盖单个事件时记录原因并使用网格定位。
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 - JSON 请求体：`#/components/schemas/LocationInput`
@@ -465,7 +465,7 @@ SSE：每 5 秒 event: status，data 为 overview JSON。断线指数退避重�
 
 模块 `api` · 权限 `public` · 操作 `system_profile_api_system_profile_get`
 
-公开算法与性能摘要，包含拾取窗口、关联、定位模式与最近测得的处理指标。配置写入仍需管理员。
+公开算法与性能摘要，包含拾取窗口、关联、定位模式、走时介质与计算设备和最近测得的处理指标。配置写入仍需管理员。
 
 
 ## GET `/api/waveforms/{sid}`

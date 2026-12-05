@@ -41,6 +41,8 @@ def train(args):
 
     device = locator.require_device(args.device)
     contract = ModelContract.model_validate_json(Path(args.contract).read_text())
+    if contract.layer_profile:
+        raise ValueError("层状走时模型由物理剖面定义，请使用 create-layered")
     data = pairs(args.pairs, contract)
     torch.manual_seed(args.seed)
     if args.validation:

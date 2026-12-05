@@ -18,7 +18,7 @@ def within(values, bounds, name):
 
 
 class Coordinates:
-    def __init__(self, contract):
+    def __init__(self, contract, geographic_center=None):
         self.contract = ModelContract.model_validate(contract)
         self.forward = self.inverse = None
         if self.contract.coordinate_mode == "projected":
@@ -36,7 +36,11 @@ class Coordinates:
         # Geographic travel-time networks always see degrees. An affine chart
         # conditions MH proposal sizes in approximate local km without changing
         # the network inputs or introducing another geographic projection model.
-        center = np.mean(self.contract.source_bounds, axis=1)
+        center = (
+            np.mean(self.contract.source_bounds, axis=1)
+            if geographic_center is None
+            else geographic_center
+        )
         self.offset = (
             np.array([center[0], center[1], 0.0])
             if self.forward is None

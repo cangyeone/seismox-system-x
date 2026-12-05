@@ -1,4 +1,4 @@
-"""Two separately trained networks. Coordinate modes can never relabel weights."""
+"""Travel-time models with independent geographic and projected contracts."""
 
 import io
 import numpy as np
@@ -42,6 +42,10 @@ class GeographicTravelTimeNet(nn.Module):
 
 def make_model(contract, hidden_dim):
     contract = ModelContract.model_validate(contract)
+    if contract.layer_profile:
+        from .layered import LayeredTravelTime
+
+        return LayeredTravelTime(contract.coordinate_mode)
     if not 4 <= hidden_dim <= 1024:
         raise ValueError("模型宽度须在 4–1024 内")
     return (
@@ -63,7 +67,9 @@ def load_checkpoint(source, device="cpu"):
         or payload.get("architecture") != contract.architecture
     ):
         raise ValueError("不兼容的走时模型；经纬度权重和投影权重不能互换")
-    model = make_model(contract, int(payload["hidden_dim"]))
+    model = make_model(
+        contract, 0 if contract.layer_profile else int(payload["hidden_dim"])
+    )
     model.load_state_dict(payload["model_state"], strict=True)
     if any(not bool(torch.isfinite(p).all()) for p in model.parameters()):
         raise ValueError("模型包含非有限权重")
@@ -77,14 +83,14 @@ def predict(model, contract, receiver, source):
         raise ValueError("台站/震源坐标行数必须一致")
     device = next(model.parameters()).device
     with torch.no_grad():
-        output = (
-            model(
-                torch.tensor(receiver, dtype=torch.float32, device=device),
-                torch.tensor(source, dtype=torch.float32, device=device),
-            )
-            .cpu()
-            .numpy()
-        )
+        xr = torch.as_tensor(receiver, dtype=torch.float32, device=device)
+        xs = torch.as_tensor(source, dtype=torch.float32, device=device)
+        if contract.layer_profile:
+            from .layered import MAX_DISTANCE_KM
+
+            if bool((model.horizontal_distance(xr, xs) > MAX_DISTANCE_KM).any()):
+                raise ValueError("层状走时的震中距须在 600 km 以内")
+        output = model(xr, xs).cpu().numpy()
     if (
         output.shape != (len(receiver), 2)
         or not np.isfinite(output).all()

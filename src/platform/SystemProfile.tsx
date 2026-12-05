@@ -8,7 +8,7 @@ export interface SystemData {
   algorithms: {
     picker: { name: string; window_samples: number; step_samples: number; batch_size: number; sampling_mode: string; sample_rate_hz: number };
     association: { name: string; window_seconds: number; min_phases: number };
-    location: { name: string; coordinate_mode: string };
+    location: { name: string; coordinate_mode: string; medium?: string | null; device?: string };
     magnitude: { name: string; automatic: boolean };
   };
   performance: {
@@ -66,7 +66,10 @@ export default function SystemProfile({ data, overview }: {
           <dl><dt>关联事件窗</dt><dd>{algorithms?.association.window_seconds ?? "—"} 秒</dd><dt>最少关联震相</dt><dd>{algorithms?.association.min_phases ?? "—"}</dd></dl>
         </section>
         <section className="panel system-profile-detail"><LocateFixed size={20} /><h2>贝叶斯定位·SeismicX Location·开发团队SeismicX</h2><p>面向 NPU 和 GPU 的定位算法，估计震源位置、发震时刻及其不确定性。</p>
-          <dl><dt>当前引擎</dt><dd>{algorithms?.location.name ?? "—"}</dd><dt>当前坐标</dt><dd>{algorithms ? algorithms.location.coordinate_mode === "projected" ? "投影公里坐标" : "经纬度" : "—"}</dd></dl>
+          <dl><dt>当前引擎</dt><dd>{algorithms?.location.name ?? "—"}</dd><dt>当前坐标</dt><dd>{algorithms ? algorithms.location.coordinate_mode === "projected" ? "投影公里坐标" : "经纬度" : "—"}</dd>
+            {algorithms?.location.medium && <><dt>走时介质</dt><dd>{algorithms.location.medium}</dd></>}
+            {algorithms?.location.device && <><dt>定位计算设备</dt><dd>{algorithms.location.device}</dd></>}
+          </dl>
         </section>
         <section className="panel system-profile-detail"><Waves size={20} /><h2>震级计算 · SeismicX ML / DD1</h2><p>使用台站仪器响应、震中距和区域修正曲线计算地方震级。</p>
           <dl><dt>定位后自动计算</dt><dd>{algorithms ? algorithms.magnitude.automatic ? "已启用" : "已关闭" : "—"}</dd></dl>

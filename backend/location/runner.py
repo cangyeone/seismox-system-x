@@ -12,6 +12,10 @@ from .coordinates import Coordinates, within
 from .upstream import load, REVISION
 
 
+class RegionalCoverageError(ValueError):
+    """This event cannot be solved within the layered model's physical domain."""
+
+
 def timestamp(value):
     when = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if when.tzinfo is None:
@@ -19,7 +23,7 @@ def timestamp(value):
     return when.astimezone(timezone.utc)
 
 
-def prepare(stations, picks, values):
+def prepare(stations, picks, values, *, fallback=None):
     station_index = {s["station_id"]: s for s in stations}
     if len(station_index) != len(stations):
         raise ValueError("台站 ID 重复")
@@ -64,7 +68,11 @@ def prepare(stations, picks, values):
         used = list(selected.values())
         ids = sorted({p["station_id"] for p in used})
         if len(ids) < 3 or len(used) < values["min_picks"]:
-            raise ValueError("震相转换后不足 3 台或不足定位最少震相数")
+            reason = "震相转换后不足 3 台或不足定位最少震相数"
+            if fallback is None:
+                raise ValueError(reason)
+            fallback[eid] = reason
+            continue
         reference = min(p["arrival"] for p in used)
         arrivals = np.full((len(ids), 2), -12345.0, dtype=np.float32)
         for p in used:
@@ -120,15 +128,56 @@ def split_rhat(chains):
         return np.where(w > 0, np.sqrt(((n - 1) / n * w + b / n) / w), np.inf)
 
 
+def layered_input(contract, event, values):
+    from .layered import MAX_DISTANCE_KM
+
+    geographic = event["geographic"]
+    if contract.coordinate_mode == "geographic" and np.ptp(geographic[:, 0]) > 180:
+        raise RegionalCoverageError("层状经纬度定位跨越日期线，须使用匹配的区域投影")
+    coords = Coordinates(contract, geographic_center=geographic.mean(axis=0))
+    try:
+        receivers = coords.from_geographic(geographic, station=True)
+    except ValueError as exc:
+        raise RegionalCoverageError("台站超出层状走时模型的坐标或高程范围") from exc
+    if contract.coordinate_mode == "projected":
+        coords.offset[:2] = receivers[:, :2].mean(axis=0)
+    bounds = coords.solver_bounds(values["min_depth"], values["max_depth"])
+    station_xy = coords.to_solver(receivers)[:, :2]
+    lower, upper = station_xy.min(axis=0), station_xy.max(axis=0)
+    bounds[:2, 0] = np.maximum(bounds[:2, 0], lower - 45)
+    bounds[:2, 1] = np.minimum(bounds[:2, 1], upper + 45)
+    # A conservative distance bound for all receiver-to-search-box pairs.
+    farthest = np.maximum(bounds[:2, 1] - lower, upper - bounds[:2, 0])
+    if contract.coordinate_mode == "geographic":
+        lonlat = coords.from_solver(bounds.T)[:, :2]
+        lat_low = min(lonlat[0, 1], geographic[:, 1].min())
+        lat_high = max(lonlat[1, 1], geographic[:, 1].max())
+        nearest_equator = np.clip(0.0, lat_low, lat_high)
+        farthest *= (
+            111.2
+            * np.array([np.cos(np.deg2rad(nearest_equator)), 1])
+            / coords.scale[:2]
+        )
+    if (
+        np.any(bounds[:, 0] >= bounds[:, 1])
+        or np.linalg.norm(farthest) > MAX_DISTANCE_KM
+    ):
+        raise RegionalCoverageError("区域搜索窗超出层状走时的 600 km 震中距范围")
+    return coords, receivers, bounds
+
+
 def infer_event(model, contract, event, values, folder):
     import torch
     from .models import SamplerModel
 
     locator, multistart = load()
-    coords = Coordinates(contract)
-    receivers = coords.from_geographic(event["geographic"], station=True)
+    if contract.layer_profile:
+        coords, receivers, bounds = layered_input(contract, event, values)
+    else:
+        coords = Coordinates(contract)
+        receivers = coords.from_geographic(event["geographic"], station=True)
+        bounds = coords.solver_bounds(values["min_depth"], values["max_depth"])
     xr = coords.to_solver(receivers).astype(np.float32)
-    bounds = coords.solver_bounds(values["min_depth"], values["max_depth"])
     wrapped = SamplerModel(model, coords).to(next(model.parameters()).device).eval()
     ids = np.zeros(len(xr), dtype=np.int64)
     common = dict(
@@ -217,6 +266,7 @@ def infer_event(model, contract, event, values, folder):
         "phase_policy": values["phase_policy"],
         "projection": contract.projection.canonical() if contract.projection else None,
         "depth_datum": contract.depth_datum,
+        "layer_profile": contract.layer_profile,
         "event_batching": "one event per run; phase mixture probabilities not shared between events",
         "solver_frame": "projected-km"
         if contract.coordinate_mode == "projected"
@@ -284,15 +334,23 @@ def execute(request):
         with open(path, newline="") as handle:
             return list(csv.DictReader(handle))
 
+    fallback = {} if contract.layer_profile else None
     events = prepare(
-        read_csv(request["stations"]), read_csv(request["picks"]), request["values"]
+        read_csv(request["stations"]),
+        read_csv(request["picks"]),
+        request["values"],
+        fallback=fallback,
     )
     out = Path(request["output"])
     results = []
     for i, event in enumerate(events):
-        row = infer_event(
-            model, contract, event, request["values"], out / f"event-{i:04d}"
-        )
+        try:
+            row = infer_event(
+                model, contract, event, request["values"], out / f"event-{i:04d}"
+            )
+        except RegionalCoverageError as exc:
+            fallback[event["event_id"]] = str(exc)
+            continue
         folder = Path(row.pop("artifact_folder"))
         row["location_detail"].update(
             model_id=record["id"],
@@ -307,6 +365,8 @@ def execute(request):
     (out / "results.json").write_text(
         json.dumps(results, ensure_ascii=False, allow_nan=False)
     )
+    if fallback is not None:
+        (out / "fallback.json").write_text(json.dumps(fallback, ensure_ascii=False))
 
 
 if __name__ == "__main__":

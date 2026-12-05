@@ -166,6 +166,10 @@ def system_profile():
         config[name] for name in ("picking", "association", "location")
     )
     edge = state("edge:" + settings.node_id if settings.stream_cluster_enabled else "edge") or {}
+    bayesian = location["method"] == "bayes"
+    model_id = location[location["coordinate_mode"] + "_model_id"]
+    model = (state("location:model:" + model_id) or {}) if bayesian and model_id else {}
+    layered = model.get("contract", {}).get("layer_profile") == "iasp91-crust-mantle-v1"
     return {
         "time": now(),
         "algorithms": {
@@ -183,8 +187,10 @@ def system_profile():
                 "min_phases": association["min_total"],
             },
             "location": {
-                "name": "Bayes Location" if location["method"] == "bayes" else "走时网格定位",
-                "coordinate_mode": location["coordinate_mode"] if location["method"] == "bayes" else "geographic",
+                "name": "SeismicX Location" if bayesian else "走时网格定位",
+                "coordinate_mode": location["coordinate_mode"] if bayesian else "geographic",
+                "medium": "IASP91 区域层状介质" if layered else None,
+                "device": location["device"].upper() if bayesian else "CPU",
             },
             "magnitude": {"name": "SeismicX ML · DD1", "automatic": config["magnitude"]["auto_enabled"]},
         },

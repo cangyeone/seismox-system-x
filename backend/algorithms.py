@@ -388,7 +388,7 @@ def detect(job_id, data, progress):
                 "run": job_id,
                 "skill_revision": SKILL_REVISION,
                 "model_sha256": MODEL_SHA256,
-                "velocity": model_name(data),
+                "velocity": model_name(data, event),
                 "location": event.get("location_detail"),
                 "qc": qc,
                 "configuration": data["_configuration"],
@@ -408,8 +408,8 @@ def detect(job_id, data, progress):
                     number(event.get("rms")),
                     len(group),
                     gap,
-                    method(data, automatic=True),
-                    model_name(data),
+                    method(data, event, automatic=True),
+                    model_name(data, event),
                     "自动检测 · 区域候选事件",
                     json.dumps(provenance, ensure_ascii=False),
                     now(),
@@ -531,8 +531,8 @@ def relocate(job_id, data, progress):
             "origin_time": result["origin_time"],
             "status": "candidate",
             "version": current["version"] + 1,
-            "method": method(data),
-            "velocity_model": model_name(data),
+            "method": method(data, result),
+            "velocity_model": model_name(data, result),
             "updated_at": now(),
         }
         azimuths = sorted(
@@ -549,7 +549,7 @@ def relocate(job_id, data, progress):
         provenance.update(
             relocation_run=job_id,
             configuration=data["_configuration"],
-            velocity=model_name(data),
+            velocity=model_name(data, result),
             location=result.get("location_detail"),
             qc=list((result.get("location_detail") or {}).get("qc", []))
             + [

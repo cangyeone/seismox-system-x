@@ -39,6 +39,14 @@ def main():
         "--phase-definition", choices=["first_arrival", "unspecified"], required=True
     )
     conv.add_argument("--output", required=True)
+    layered = sub.add_parser(
+        "create-layered",
+        help="Create an IASP91 regional layered P/S model without training",
+    )
+    layered.add_argument(
+        "--contract", help="Optional regional or projected contract JSON"
+    )
+    layered.add_argument("--output", required=True)
     imp = sub.add_parser(
         "import", help="Register an immutable model ID in this deployment"
     )
@@ -59,6 +67,40 @@ def main():
 
         training.load()
         getattr(training, args.command.replace("-", "_"))(args)
+    elif args.command == "create-layered":
+        import torch
+        from backend.location.contract import ModelContract
+        from backend.location.models import make_model
+
+        values = (
+            json.loads(Path(args.contract).read_text())
+            if args.contract
+            else {
+                "coordinate_mode": "geographic",
+                "source_bounds": [[-180, 180], [-88.9, 88.9], [0, 70]],
+                "receiver_bounds": [[-180, 180], [-88.9, 88.9], [-10, 10]],
+            }
+        )
+        contract = ModelContract.model_validate(
+            {
+                **values,
+                "layer_profile": "iasp91-crust-mantle-v1",
+                "phase_definition": "first_arrival",
+            }
+        )
+        model = make_model(contract, 0)
+        destination = Path(args.output)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open("xb") as output:
+            torch.save(
+                {
+                    "format": "seismicx-travel-time-v1",
+                    "architecture": contract.architecture,
+                    "contract": contract.model_dump(mode="json"),
+                    "model_state": model.state_dict(),
+                },
+                output,
+            )
     elif args.command in ("import", "list"):
         from backend.db import init_db
         from backend.location.registry import register, listing
