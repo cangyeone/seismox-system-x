@@ -39,7 +39,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v6:" + stamp + ":" + fingerprint(event)
+    return "brief-v7:" + stamp + ":" + fingerprint(event)
 
 
 class BriefService:

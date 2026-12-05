@@ -15,7 +15,7 @@ from .deepseek import DEEPSEEK_API, credential
 CHINA = timezone(timedelta(hours=8))
 SCIENCE_HOSTS = {"usgs.gov", "www.usgs.gov", "earthquake.usgs.gov", "pubs.usgs.gov"}
 TECTONIC_TERMS = re.compile(
-    r"tectonic|subduct|seismicity|plate boundary|fault|collision|构造|俯冲|断层|板块|碰撞",
+    r"tectonic|subduct|seismicity|plate boundary|fault|collision|构造|俯冲|断层|断裂|板块|碰撞|褶皱",
     re.I,
 )
 
@@ -36,15 +36,21 @@ def geology_matches_region(text, region):
     return bool(region and _normalized(text).startswith(_normalized(region)))
 
 
+def _region_search_text(value):
+    if re.search(r"[\u3400-\u9fff]", value):
+        value = re.sub(r"(?<=[\u3400-\u9fff])(?:自治州|自治区|省|市|县)", "", value)
+    return _normalized(value)
+
+
 def _geology_passage(item, region):
-    anchor = _normalized(region)
+    anchor = _region_search_text(region)
     if not anchor:
         return ""
     for field in ("snippet", "summary"):
         text = clean(item.get(field) or "", 1500)
         for line in re.split(r"(?<=[。；！？])\s*|(?<=[.;!?])\s+", text):
             excerpt = line.strip()[:300]
-            if anchor in _normalized(excerpt) and TECTONIC_TERMS.search(excerpt):
+            if anchor in _region_search_text(excerpt) and TECTONIC_TERMS.search(excerpt):
                 return excerpt
     return ""
 
@@ -64,9 +70,15 @@ def _queries(event, topic, region):
         event_query = f"中国地震台网 {china:%Y-%m-%d %H:%M} {area[:65]}"
     else:
         event_query = f"{day} {area[:60]} earthquake earthquake catalog"
+    geology_area = (region or area)[:66]
+    if re.search(r"[\u3400-\u9fff]", geology_area):
+        aliases = re.sub(r"省|市|县", " ", geology_area).strip()
+        geology_query = f"{aliases} 地震 地质构造 区域断裂"
+    else:
+        geology_query = f'"{geology_area}" tectonic setting plate boundary geology'
     return (
         ("event", "本次事件", event_query),
-        ("geology", "区域地质", f'\"{(region or area)[:66]}\" tectonic setting plate boundary geology'),
+        ("geology", "区域地质", geology_query),
         ("science", "地震科普", f"site:usgs.gov {topic} earthquake seismology"),
     )
 

@@ -65,8 +65,11 @@ def _paper(origin, item, terms):
         return None
     docid = item.get("document_id")
     title = clean(item.get("title") or "", 220)
-    if title == "题目未确认" and item.get("filename"):
-        title = clean(item["filename"], 220)
+    if title == "题目未确认":
+        filename = clean(item.get("filename") or "", 220)
+        if not filename or re.search(r"(?:目录|目次|contents)\.[\w]+$", filename, re.I):
+            return None
+        title = filename
     if not isinstance(docid, str) or not title or not docid:
         return None
     for match in item.get("matches") or []:
