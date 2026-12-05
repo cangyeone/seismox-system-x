@@ -174,6 +174,12 @@ async def broadcast_brief(eid: str, request: Request):
     return await request.app.state.briefs.brief(event, request.method == "POST")
 
 
+@router.get("/api/broadcast/events/{eid}/literature")
+async def event_literature(eid: str, request: Request):
+    event = await asyncio.to_thread(require_event, eid)
+    return await request.app.state.event_literature.get(event)
+
+
 @router.get("/api/stations")
 def list_stations():
     result = rows("SELECT * FROM stations ORDER BY enabled DESC,network,station")

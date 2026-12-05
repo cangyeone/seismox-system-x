@@ -36,6 +36,7 @@ export interface TourSettings {
   showAI: boolean;
   showGeology: boolean;
   showScience: boolean;
+  showLiterature: boolean;
   layoutLocked: boolean;
   renderer: MapRenderer;
   showWaves: boolean;
@@ -57,6 +58,7 @@ const defaults: TourSettings = {
   showAI: true,
   showGeology: true,
   showScience: true,
+  showLiterature: true,
   layoutLocked: false,
   renderer: "simple",
   showWaves: true,

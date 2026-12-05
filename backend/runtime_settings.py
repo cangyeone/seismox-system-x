@@ -10,6 +10,7 @@ from .storage_policy import StoragePolicy
 from .magnitude_config import Magnitude
 from .science_config import ScienceConfig
 from .db import transaction_lock, connect, state, audit, now
+from .deepseek import BROADCAST_MODEL, DEEPSEEK_API
 
 
 class StrictModel(BaseModel):
@@ -189,10 +190,10 @@ class System(StrictModel):
         default_factory=lambda: settings.llm_output_tokens, ge=256, le=1400
     )
     cloud_llm_base_url: str = Field(
-        default_factory=lambda: settings.cloud_llm_base_url, max_length=300
+        default_factory=lambda: settings.cloud_llm_base_url or DEEPSEEK_API, max_length=300
     )
     cloud_llm_model: str = Field(
-        default_factory=lambda: settings.cloud_llm_model, max_length=100
+        default_factory=lambda: settings.cloud_llm_model or BROADCAST_MODEL, max_length=100
     )
 
     @model_validator(mode="after")

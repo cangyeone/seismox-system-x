@@ -27,7 +27,7 @@ def access_for(path, method):
             "/api/analysis/report",
         }
         or re.fullmatch(r"/api/(events|waveforms)/[^/]+", path)
-        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves)", path)
+        or re.fullmatch(r"/api/broadcast/events/[^/]+/(brief|waves|literature)", path)
         or re.fullmatch(r"/api/map/tiles/[^/]+/-?\d+/-?\d+/-?\d+", path)
         or path == "/api/map/tiles/{kind}/{z}/{x}/{y}"
     ):

@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Literal
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,13 +50,16 @@ class Settings(BaseSettings):
     model_relay_key: str = (
         ""  # Server-only credential; never part of public/admin config.
     )
-    broadcast_llm_provider: Literal["local", "cloud"] = "local"
+    broadcast_llm_provider: Literal["local", "cloud"] = "cloud"
     api_token: str = ""  # Deprecated, deliberately grants no access.
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen3:4b"
     llm_api_key: str = ""
     llm_context_tokens: int = 7900
     llm_output_tokens: int = 1400
+    activity_llm_api_key: SecretStr = SecretStr("")
+    deepseek_api_key: SecretStr = SecretStr("")
+    literature_base_url: str = ""
     seedlink_server: str = "geofon.gfz.de:18000"
     seedlink_shards: int = 1
     service_base_port: int = Field(default=5013, ge=1024, le=65532)

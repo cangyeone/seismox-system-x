@@ -218,6 +218,7 @@ def configuration():
         configuration=runtime["config"],
     )
     from ..algorithm_contract import engine_status
+    from ..deepseek import BROADCAST_MODEL, credential
     from ..location.registry import listing
 
     return {
@@ -238,6 +239,7 @@ def configuration():
             "base_url": settings.cloud_llm_base_url,
             "model": settings.cloud_llm_model,
         },
+        "deepseek": {"configured": bool(credential()), "model": BROADCAST_MODEL},
         "seedlink": settings.seedlink_server,
         "queue_capacity": settings.queue_capacity,
         "retention_days": settings.waveform_retention_days,

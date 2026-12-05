@@ -89,7 +89,7 @@ class WindowInput(BaseModel):
 
 
 class AnalysisInput(BaseModel):
-    provider: Literal["local", "cloud"] = "local"
+    provider: Literal["local", "cloud", "activity"] = "local"
     question: str = Field(
         default="分析地震目录质量与活动性变化", min_length=2, max_length=1000
     )

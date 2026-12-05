@@ -15,9 +15,12 @@ async def resources(app, role=None):
     async with AsyncExitStack() as cleanup:
         if role in (None, "api"):
             from ..map_tiles import TileCache
+            from ..event_literature import EventLiterature
 
             app.state.map_tiles = TileCache(settings.data_dir / "map-tiles")
             cleanup.push_async_callback(app.state.map_tiles.close)
+            app.state.event_literature = EventLiterature()
+            cleanup.push_async_callback(app.state.event_literature.close)
         if role is None:
             # Compatibility composition for tests and the optional aggregate app.
             from ..broadcast import BroadcastService
@@ -39,5 +42,6 @@ async def resources(app, role=None):
             from ..catalog_reports import CatalogReports
 
             app.state.catalog_reports = CatalogReports()
+            cleanup.push_async_callback(app.state.catalog_reports.stop)
             app.state.model_relay_busy = 0
         yield

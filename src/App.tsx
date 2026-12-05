@@ -10,6 +10,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -32,7 +33,8 @@ import {
   Search,
   Play,
   Clock,
-  Menu,
+  Moon,
+  Sun,
   X,
   Signal,
   ChevronRight,
@@ -58,7 +60,24 @@ const navigation = [
   { id: "analysis", label: "活动性分析", icon: ChartNoAxesCombined },
   { id: "settings", label: "后台管理", icon: Database },
 ];
+const themeKey = "seismicx-color-theme";
+function loadTheme(): "dark" | "light" {
+  try {
+    return localStorage.getItem(themeKey) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
 export default function App() {
+  const [theme, setTheme] = useState(loadTheme);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(themeKey, theme);
+    } catch {
+      // The theme still applies when the browser blocks persistent storage.
+    }
+  }, [theme]);
   const [session, setSession] = useState<AdminSession>({
     authenticated: false,
   });
@@ -102,6 +121,7 @@ export default function App() {
     [jobs, setJobs] = useState<Job[]>([]),
     [selected, setSelected] = useState<string | null>(null),
     [error, setError] = useState(""),
+    [dataError, setDataError] = useState(""),
     [notice, setNotice] = useState(""),
     [refreshing, setRefreshing] = useState(false),
     [modal, setModal] = useState(""),
@@ -111,37 +131,48 @@ export default function App() {
     [qualityFilter, setQualityFilter] = useState("all"),
     [eventType, setEventType] = useState("all"),
     [selectedStations, setSelectedStations] = useState<string[]>([]),
-    [menu, setMenu] = useState(false),
     [clock, setClock] = useState(new Date()),
     [total, setTotal] = useState(0),
     [offset, setOffset] = useState(0);
   const requestVersion = useRef(0);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (signal = AbortSignal.timeout(12000)) => {
     const version = ++requestVersion.current;
-    try {
-      const [e, s, o, j] = await Promise.all([
-        api<{ items: Quake[]; total: number }>(
-          `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}&quality=${qualityFilter}&event_type=${eventType}`,
-        ),
-        api<Station[]>("/stations"),
-        api<Overview>("/overview"),
-        admin ? api<Job[]>("/jobs") : Promise.resolve([] as Job[]),
-      ]);
-      if (version !== requestVersion.current) return;
-      setEvents(e.items);
-      setTotal(e.total);
-      setStations(s);
-      setOverview(o);
-      setJobs(j);
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
+    const [e, s, o, j] = await Promise.allSettled([
+      api<{ items: Quake[]; total: number }>(
+        `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}&quality=${qualityFilter}&event_type=${eventType}`,
+        { signal },
+      ),
+      api<Station[]>("/stations", { signal }),
+      api<Overview>("/overview", { signal }),
+      admin && (page === "settings" || page === "review")
+        ? api<Job[]>("/jobs", { signal })
+        : Promise.resolve([] as Job[]),
+    ]);
+    if (version !== requestVersion.current || signal.reason?.name === "AbortError") return;
+    if (e.status === "fulfilled") {
+      setEvents(e.value.items);
+      setTotal(e.value.total);
     }
+    if (s.status === "fulfilled") setStations(s.value);
+    if (o.status === "fulfilled") setOverview(o.value);
+    if (j.status === "fulfilled") setJobs(j.value);
+    const missing = [e, s, o, j].flatMap((result, index) =>
+      result.status === "rejected" ? [["目录", "台站", "总览", "识别任务"][index]] : [],
+    );
+    setDataError(missing.length ? `${missing.join("、")}暂时无法刷新，正在重试。` : "");
   }, [page, query, source, status, offset, admin, qualityFilter, eventType]);
   useEffect(() => {
-    reload();
-    const timer = setInterval(reload, 8000);
-    return () => clearInterval(timer);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await reload(AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]));
+      if (!controller.signal.aborted) timer = setTimeout(poll, 8000);
+    };
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [reload]);
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 1000);
@@ -158,7 +189,6 @@ export default function App() {
     setSource("all");
     setStatus("all");
     setOffset(0);
-    setMenu(false);
     setNotice("");
   };
   const onSelect = (e: Quake) => {
@@ -210,22 +240,15 @@ export default function App() {
         inert={broadcast.mode === "tour" ? true : undefined}
         aria-hidden={broadcast.mode === "tour" ? true : undefined}
       >
-        <aside className={"sidebar " + (menu ? "open" : "")}>
-          <div className="brand">
+        <header className="workbench-header">
+          <div className="brand" title={`SeismicX v${version}`}>
             SEISMIC <b>X</b>
             <small>
               {overview?.platform_name?.replace(/^SeismicX\s*/, "") ||
                 "边缘推理平台"}
             </small>
           </div>
-          <button
-            className="mobile-close icon-button"
-            aria-label="关闭导航"
-            onClick={() => setMenu(false)}
-          >
-            <X />
-          </button>
-          <nav>
+          <nav className="workbench-navigation" aria-label="主导航">
             {navigation
               .filter(
                 (n) => admin || !["edge", "review", "history"].includes(n.id),
@@ -234,6 +257,7 @@ export default function App() {
                 <button
                   key={id}
                   className={page === id ? "active" : ""}
+                  aria-current={page === id ? "page" : undefined}
                   onClick={() => navigate(id)}
                 >
                   <Icon size={19} />
@@ -244,23 +268,17 @@ export default function App() {
                 </button>
               ))}
           </nav>
-          <div className="sidebar-bottom">
-            <div className="mini-wave">╱╲╱╲│╱╲╱</div>
-            <span>从连续波形，到地震目录</span>
-            <small>
-              SEISMIC X <span>v{version}</span>
-            </small>
-          </div>
-        </aside>
+          <button
+            className="theme-toggle"
+            aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === "dark" ? "浅色主题" : "深色主题"}
+          </button>
+        </header>
         <div className="main-shell">
           <header className="topbar">
-            <button
-              className="mobile-menu icon-button"
-              aria-label="打开导航"
-              onClick={() => setMenu(true)}
-            >
-              <Menu />
-            </button>
             <span className="breadcrumb">
               观测工作台 <ChevronRight size={14} />{" "}
               {navigation.find((n) => n.id === page)?.label}
@@ -287,6 +305,7 @@ export default function App() {
             </div>
           </header>
           <main>
+            {dataError && <div className="alert error-text" role="status">{dataError}</div>}
             {error && (
               <div className="alert error-text">
                 {error}

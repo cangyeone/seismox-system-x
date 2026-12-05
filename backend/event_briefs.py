@@ -6,7 +6,8 @@ import json
 import time
 import httpx
 from .config import settings
-from .db import connect, now
+from .db import STORAGE_ERRORS, connect, now
+from .deepseek import BROADCAST_MODEL, credential, is_broadcast_preset
 from .presentation_keys import fingerprint
 from .presentation_store import cached, save
 from .task_queue import DurableQueue
@@ -16,14 +17,18 @@ from .runtime_settings import refresh
 def model_profile():
     refresh()
     provider = settings.broadcast_llm_provider
+    if provider == "cloud":
+        model, endpoint = settings.cloud_llm_model, settings.cloud_llm_base_url
+        if is_broadcast_preset(endpoint, model):
+            provider = "deepseek"
+            model = BROADCAST_MODEL
+    else:
+        model, endpoint = settings.llm_model, settings.llm_base_url
     return {
         "provider": provider,
-        "model": settings.cloud_llm_model
-        if provider == "cloud"
-        else settings.llm_model,
-        "endpoint": settings.cloud_llm_base_url
-        if provider == "cloud"
-        else settings.llm_base_url,
+        "model": model,
+        "endpoint": endpoint,
+        "search": "deepseek" if provider == "deepseek" or credential() else "public",
         "context": settings.llm_context_tokens,
         "output": settings.llm_output_tokens,
     }
@@ -34,7 +39,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v4:" + stamp + ":" + fingerprint(event)
+    return "brief-v6:" + stamp + ":" + fingerprint(event)
 
 
 class BriefService:
@@ -66,8 +71,9 @@ class BriefService:
                 }
         key = brief_key(event, profile)
         result = cached(key)
+        queued = {"status": "queued", "provider": provider}
         if self.ai_queue.pending(key):
-            return result or {"status": "queued", "provider": provider}
+            return result if result and result.get("status") == "building" else queued
         retry = not result or (
             result.get("status") == "unavailable"
             and result.get("retry_at", 0) < time.time()
@@ -75,7 +81,7 @@ class BriefService:
         if prepare and retry:
             try:
                 self.ai_queue.put_nowait((key, dict(event), profile))
-                return result or {"status": "queued", "provider": provider}
+                return queued
             except asyncio.QueueFull:
                 return {
                     "status": "deferred",
@@ -97,19 +103,19 @@ class BriefService:
             ground_science,
         )
         from .analysis import complete
+        from .brief_search import geology_matches_region, research_deepseek
 
         while True:
-            key, event, profile = await self.ai_queue.get()
+            try:
+                key, event, profile = await self.ai_queue.get()
+            except STORAGE_ERRORS:
+                await asyncio.sleep(2)
+                continue
             provider = profile["provider"]
             context = None
             try:
                 if model_profile() != profile:
                     continue
-                context = await research(event)
-                save(
-                    key,
-                    {"status": "building", "context": context, "provider": provider},
-                )
                 delay = max(
                     0,
                     max(30, settings.broadcast_ai_interval_seconds)
@@ -118,12 +124,37 @@ class BriefService:
                 await asyncio.sleep(delay)
                 if model_profile() != profile:
                     continue
-                messages, bound, output = messages_for(event, context)
                 self.last_ai = time.monotonic()
+                save(key, {"status": "building", "stage": "searching", "provider": provider})
+                research_event = (
+                    research_deepseek if profile["search"] == "deepseek" else research
+                )
+                materials = await research_event(event)
+                context = {k: v for k, v in materials.items() if k != "web_evidence"}
+                save(
+                    key,
+                    {
+                        "status": "building",
+                        "stage": "summarizing",
+                        "context": context,
+                        "provider": provider,
+                    },
+                )
+                if model_profile() != profile:
+                    continue
+                messages, bound, output = messages_for(event, materials, provider)
                 payload, model = await complete(messages, output, provider)
                 prose = ground_science(
-                    decode_brief(payload["choices"][0]["message"]["content"]), context
+                    decode_brief(payload["choices"][0]["message"]["content"]), materials
                 )
+                if profile["search"] == "deepseek":
+                    if (
+                        not materials["web_evidence"].get("geology")
+                        or not geology_matches_region(
+                            prose["geology"], materials["geology_region"]
+                        )
+                    ):
+                        prose["geology"] = context["geology"]
                 save(
                     key,
                     {
@@ -152,7 +183,7 @@ class BriefService:
                         "context": context,
                         "error": (
                             "在线模型暂未生成有效解读"
-                            if provider == "cloud"
+                            if provider in {"deepseek", "cloud"}
                             else "本地模型暂未生成有效解读"
                         ),
                         "retry_at": time.time() + 300,

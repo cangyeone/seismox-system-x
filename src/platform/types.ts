@@ -141,6 +141,7 @@ export interface Analysis {
   mode: string;
   text: string;
   model: string | null;
+  provider?: "local" | "cloud" | "activity";
   total_budget?: number;
   truncated?: boolean;
 }

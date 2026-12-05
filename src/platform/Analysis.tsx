@@ -4,6 +4,7 @@ const MarkdownReport = lazy(() => import("./MarkdownReport"));
 import { Sparkles, BarChart3, ArrowRight } from "lucide-react";
 import { api, value } from "./api";
 import type { Analysis as AnalysisResult } from "./types";
+const defaultQuestion = "分析当前目录的质量、震级分布与地震活动性变化。";
 interface ReportStatus {
   status: string;
   message?: string;
@@ -15,10 +16,8 @@ export default function AnalysisPage() {
   const [result, setResult] = useState<AnalysisResult | null>(null),
     [days, setDays] = useState(7),
     [source, setSource] = useState("all"),
-    [question, setQuestion] = useState(
-      "分析当前目录的质量、震级分布与地震活动性变化。",
-    ),
-    [provider, setProvider] = useState("local"),
+    [question, setQuestion] = useState(defaultQuestion),
+    [provider, setProvider] = useState("activity"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -53,17 +52,14 @@ export default function AnalysisPage() {
     request.current = controller;
     setBusy(true);
     setError("");
-    setProgress("正在提交本地模型分析任务…");
+    setProgress("正在提交活动性报告任务…");
     try {
       if (
         admin &&
-        (provider === "cloud" ||
-          question !== "分析当前目录的质量、震级分布与地震活动性变化。")
+        (provider !== "activity" || question !== defaultQuestion)
       ) {
         setProgress(
-          provider === "cloud"
-            ? "在线模型正在生成报告…"
-            : "本地小模型分析中，等待推理任务完成…",
+          "模型正在生成报告…",
         );
         const result = await api<AnalysisResult>("/analysis", {
           method: "POST",
@@ -94,7 +90,7 @@ export default function AnalysisPage() {
           if (result.status === "failed") throw new Error(result.message);
           if (Date.now() - started > 240000)
             throw new Error("模型任务仍在处理中，稍后再次点击可读取结果。");
-          setProgress(result.message || "等待本地模型分析报告…");
+          setProgress(result.message || "等待活动性报告…");
           prepare = result.status === "idle" || result.status === "deferred";
           await new Promise<void>((resolve) => {
             const stop = () => {
@@ -119,12 +115,13 @@ export default function AnalysisPage() {
     }
   };
   const stats = result?.statistics;
+  const hasActivityReport = result?.mode === "llm" && result.provider === "activity";
   return (
     <>
       <div className="page-heading">
         <div>
           <h1>地震活动性分析</h1>
-          <p>以目录统计为依据，结合小模型进行辅助解读</p>
+          <p>结合目录统计和 DeepSeek 生成活动性分析报告</p>
         </div>
         <select
           aria-label="分析时间范围"
@@ -178,7 +175,7 @@ export default function AnalysisPage() {
           </b>
         </div>
       </div>
-      <div className="analysis-charts">
+      {!hasActivityReport && <div className="analysis-charts">
         <section className="panel">
           <div className="panel-head">
             <h3>
@@ -223,7 +220,7 @@ export default function AnalysisPage() {
             ))}
           </div>
         </section>
-      </div>
+      </div>}
       <section className="panel analysis-assistant">
         <div className="panel-head">
           <h3>
@@ -233,7 +230,7 @@ export default function AnalysisPage() {
             仅传输统计摘要 · 总预算 &lt; 8000 tokens
           </span>
         </div>
-        <div className="assistant-body">
+        <div className={`assistant-body${hasActivityReport ? " activity-report-layout" : ""}`}>
           <div>
             {admin ? (
               <>
@@ -251,6 +248,7 @@ export default function AnalysisPage() {
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                   >
+                    <option value="activity">DeepSeek V4 Flash</option>
                     <option value="local">本地小模型</option>
                     <option value="cloud">在线大模型</option>
                   </select>
@@ -258,7 +256,7 @@ export default function AnalysisPage() {
               </>
             ) : (
               <p className="note">
-                点击下方按钮，使用本地小模型分析当前时间范围和目录来源。报告在右侧显示；相同范围五分钟内复用报告。
+                按所选时间和目录来源生成图文报告。相同范围五分钟内复用报告。
               </p>
             )}
             <button
@@ -266,11 +264,7 @@ export default function AnalysisPage() {
               disabled={busy}
               onClick={() => void run()}
             >
-              {busy
-                ? "分析中…"
-                : provider === "cloud" && admin
-                  ? "开始在线分析"
-                  : "开始本地分析"}
+              {busy ? "分析中…" : "生成活动性报告"}
               <ArrowRight size={15} />
             </button>
             {error && (
@@ -280,7 +274,7 @@ export default function AnalysisPage() {
             )}
           </div>
           <div
-            className="analysis-text"
+            className={`analysis-text${hasActivityReport ? " activity-report-content" : ""}`}
             aria-label="目录分析报告"
             aria-busy={busy}
           >
@@ -295,6 +289,7 @@ export default function AnalysisPage() {
             <Suspense fallback={<p>正在准备报告…</p>}>
               <MarkdownReport
                 text={result?.text || "选择数据范围并开始分析。"}
+                statistics={hasActivityReport ? stats : undefined}
               />
             </Suspense>
             {result?.total_budget && (
@@ -309,10 +304,7 @@ export default function AnalysisPage() {
         </div>
         <div className="analysis-caveats">
           {result?.mode === "llm" && (
-            <p>
-              模型文字仅供辅助解读；数量、单位和结论应与上方统计核对，本地
-              模型仍可能出现推理错误。
-            </p>
+            <p>模型文字供辅助解读，数量和单位以目录统计为准。</p>
           )}
           {stats?.caveats.map((c) => (
             <p key={c}>{c}</p>

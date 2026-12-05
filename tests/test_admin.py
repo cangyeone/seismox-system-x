@@ -404,9 +404,12 @@ def test_broadcast_provider_requires_admin_and_valid_cloud_configuration(client)
     )
 
 
-def test_older_configuration_gains_model_provider_without_losing_values(client):
+def test_older_configuration_gains_model_provider_without_losing_values(client, monkeypatch):
     from backend.runtime_settings import snapshot, RuntimeConfig
 
+    monkeypatch.setattr(settings, "broadcast_llm_provider", "cloud")
+    monkeypatch.setattr(settings, "cloud_llm_base_url", "")
+    monkeypatch.setattr(settings, "cloud_llm_model", "")
     config = RuntimeConfig().model_dump()
     del config["system"]["broadcast_llm_provider"]
     config["phase"]["p_threshold"] = 0.42
@@ -415,5 +418,6 @@ def test_older_configuration_gains_model_provider_without_losing_values(client):
     )
     migrated = snapshot()
     assert migrated["revision"] == 7
-    assert migrated["config"]["system"]["broadcast_llm_provider"] == "local"
+    assert migrated["config"]["system"]["broadcast_llm_provider"] == "cloud"
+    assert migrated["config"]["system"]["cloud_llm_model"] == "deepseek-v4-flash"
     assert migrated["config"]["phase"]["p_threshold"] == 0.42

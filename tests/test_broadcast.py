@@ -158,6 +158,7 @@ def test_science_does_not_publish_invented_magnitude_energy_ratios():
 
 
 def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
+    monkeypatch.setattr(settings, "broadcast_llm_provider", "local")
     event = insert()
 
     async def research(e):
@@ -227,6 +228,94 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
         assert service.ai_queue.qsize() == 8
 
     asyncio.run(queues())
+
+
+def test_deepseek_broadcast_searches_each_card_and_caches_the_pro_summary(database, monkeypatch):
+    import httpx
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(settings, "broadcast_llm_provider", "cloud")
+    monkeypatch.setattr(settings, "cloud_llm_base_url", "https://api.deepseek.com")
+    monkeypatch.setattr(settings, "cloud_llm_model", "deepseek-v4-flash")
+    monkeypatch.setattr(settings, "deepseek_api_key", SecretStr("test-deepseek-key"))
+    event = insert("usgs:us7000demo")
+    requests = []
+
+    def respond(request):
+        method = request.url.path
+        data = json.loads(request.content)
+        requests.append((method, data))
+        assert request.headers["authorization"] == "Bearer test-deepseek-key"
+        if method == "/v1/tools/search":
+            query = data["query"]
+            if "us7000demo" in query:
+                url = "https://earthquake.usgs.gov/earthquakes/eventpage/us7000demo"
+                snippet = "USGS bulletin for this event."
+            elif "tectonic setting" in query:
+                url = "https://www.usgs.gov/regional-geology"
+                snippet = "Mapped tectonic faults in the test event region."
+            else:
+                url = "https://www.usgs.gov/earthquake-science"
+                snippet = "Earthquake science from the USGS."
+            return httpx.Response(200, json={"results": [
+                {"url": "javascript:alert(1)", "snippet": "Rejected URL"},
+                {"url": "https://www.usgs.gov/other-region", "snippet": "Unrelated tectonic setting", "rerank_score": 3},
+                {"url": url, "snippet": snippet, "title": snippet, "rerank_score": 2.0},
+            ]})
+        assert data["model"] == "deepseek-v4-flash"
+        assert data["response_format"] == {"type": "json_object"}
+        prompt = json.loads(data["messages"][1]["content"])
+        assert set(prompt["web_evidence"]) == {"event", "geology", "science"}
+        return httpx.Response(200, json={
+            "model": "deepseek-v4-flash",
+            "choices": [{"message": {"content": json.dumps({
+                "analysis": "已知震情",
+                "geology": "test event 地区的构造背景",
+                "science": "指定主题的科普内容",
+            })}}],
+        })
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient",
+        lambda **kw: factory(transport=httpx.MockTransport(respond), **kw),
+    )
+
+    async def run():
+        service = BroadcastService()
+        service.start()
+        try:
+            assert (await service.brief(event, True))["status"] == "queued"
+            await asyncio.wait_for(service.ai_queue.join(), 4)
+            result = await service.brief(event, True)
+            assert result["status"] == "ready"
+            assert result["provider"] == "deepseek" and result["model"] == "deepseek-v4-flash"
+            assert {source["kind"] for source in result["context"]["sources"]} == {
+                "event", "geology", "science",
+            }
+            assert result["context"]["search_provider"] == "deepseek"
+            assert result["geology"].startswith("test event")
+            assert all(not source["url"].endswith("/other-region") for source in result["context"]["sources"]
+                       if source["kind"] == "geology")
+            assert "web_evidence" not in result["context"]
+            assert service.ai_queue.qsize() == 0
+        finally:
+            await service.stop()
+
+    asyncio.run(run())
+    assert [path for path, _ in requests].count("/v1/tools/search") == 3
+    assert requests[-1][0] == "/chat/completions"
+
+
+def test_geology_evidence_requires_region_and_tectonics_in_same_excerpt():
+    from backend.brief_search import _geology_passage, geology_matches_region
+
+    broad = {"snippet": "Timor-Leste is vulnerable to flooding. New Guinea has active tectonic faults."}
+    relevant = {"summary": "Recent studies document active tectonic faults around Timor-Leste."}
+    assert not _geology_passage(broad, "Timor Leste")
+    assert _geology_passage(relevant, "Timor Leste")
+    assert not geology_matches_region("New Guinea arc, southeast of Timor-Leste", "Timor Leste")
+    assert geology_matches_region("Timor-Leste 周边的构造背景", "Timor Leste")
 
 
 def test_concurrent_metadata_transactions_do_not_deadlock(database):

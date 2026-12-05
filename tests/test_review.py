@@ -127,7 +127,8 @@ def test_public_reports_are_local_deduplicated_and_allowlisted(client, monkeypat
 
     calls = []
 
-    async def fake(data):
+    async def fake(data, _literature, *, report):
+        assert report
         calls.append(data.model_dump())
         return {
             "mode": "llm",
@@ -218,6 +219,92 @@ def test_report_queue_is_bounded_without_dropping_active_entries(client):
     assert service.get(3650, "all", True)["status"] == "deferred"
     assert service.get(1, "all", True)["status"] == "queued"
     assert service.queue.qsize() == 3
+
+
+def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, monkeypatch):
+    import json
+    import time
+    import httpx
+    from pydantic import SecretStr
+    import backend.analysis as analysis
+    from backend.db import connect, now
+
+    monkeypatch.setattr(settings, "activity_llm_api_key", SecretStr("activity-test-key"))
+    monkeypatch.setattr(settings, "literature_base_url", "https://literature.test")
+    with connect() as db:
+        db.execute(
+            "INSERT INTO events(id,origin_time,latitude,longitude,depth_km,place,source,status,updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            ("usgs:wenchuan", now(), 31, 103, 12, "四川汶川县", "USGS", "external", now()),
+        )
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if request.url.host == "literature.test":
+            assert "四川" in json.loads(request.content)["query"]
+            return httpx.Response(200, json={"data": [{
+                "document_id": "local-paper", "collection": "archive", "title": "四川龙门山断裂研究",
+                "journal": "地震学报", "year": "2024", "matches": [
+                    {"kind": "text", "page": 7, "snippet_markdown": "四川西部龙门山断裂带是青藏高原东缘重要构造边界。"},
+                ],
+            }, {
+                "document_id": "unrelated", "title": "智利地震",
+                "matches": [{"kind": "text", "page": 3, "snippet_markdown": "纳斯卡板块向南美洲俯冲。"}],
+            }]})
+        return httpx.Response(
+            200,
+            json={
+                "model": "deepseek-flash",
+                "choices": [
+                    {"message": {"content": "## 目录覆盖与质量\n\n目录为收录样本。"}}
+                ],
+            },
+        )
+
+    client_factory = httpx.AsyncClient
+    monkeypatch.setattr(
+        analysis.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_factory(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    path = "/api/analysis/report?days=7&source=USGS"
+    client.portal.call(app.state.catalog_reports.start)
+    try:
+        assert client.post(path).json()["status"] == "queued"
+        for _ in range(80):
+            result = client.get(path).json()
+            if result["status"] == "ready":
+                break
+            time.sleep(0.01)
+        assert result["status"] == "ready"
+        report = result["report"]
+        assert report["model"] == "deepseek-flash"
+        assert report["provider"] == "activity"
+        for kind in ("timeline", "magnitude", "sources"):
+            assert f"```seismicx-chart\n{kind}\n```" in report["text"]
+        assert "## 知识库文献" in report["text"]
+        assert "四川龙门山断裂研究" in report["text"] and "第 7 页" in report["text"]
+        assert "/summary?collection=archive" in report["text"] and "智利地震" not in report["text"]
+        assert sum(day["count"] for day in report["statistics"]["daily"]) == report[
+            "statistics"
+        ]["count"]
+        assert "activity-test-key" not in json.dumps(result)
+        assert len(requests) == 2 and "authorization" not in requests[0].headers
+        assert str(requests[1].url) == "https://api.deepseek.com/chat/completions"
+        assert requests[1].headers["authorization"] == "Bearer activity-test-key"
+        payload = json.loads(requests[1].content)
+        assert payload["model"] == "deepseek-v4-flash"
+        assert payload["thinking"] == {"type": "disabled"}
+        prompt = json.loads(payload["messages"][1]["content"])
+        assert "daily" not in prompt["statistics"]
+        assert prompt["literature"][0]["title"] == "四川龙门山断裂研究"
+        client.cookies.clear()
+        card = client.get("/api/broadcast/events/usgs:wenchuan/literature").json()
+        assert card["status"] == "ready" and card["papers"][0]["page"] == 7
+        assert len(card["papers"]) == 1
+    finally:
+        client.portal.call(app.state.catalog_reports.stop)
 
 
 def test_workstation_relay_forwards_own_summary_with_server_credential(monkeypatch):

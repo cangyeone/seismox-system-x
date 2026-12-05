@@ -34,6 +34,22 @@ def command(args, **kw):
 
 
 def prepare(root):
+    # One preparation per volume, even after an offsite SSH caller disconnects.
+    with (root / "infra/backup-prepare.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return _prepare(root)
+
+
+def _prepare(root):
+    parent = os.getppid()
+    deadline = time.monotonic() + 90 * 60
+
+    def check_preparation():
+        if parent > 1 and os.getppid() != parent:
+            raise RuntimeError("The backup launcher disconnected")
+        if time.monotonic() > deadline:
+            raise TimeoutError("Source backup preparation exceeded 90 minutes")
+
     folder = root / "infra/snapshots" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     folder.mkdir(parents=True, mode=0o700)
     pg = Path("/opt/homebrew/opt/postgresql@18/bin")
@@ -59,8 +75,9 @@ def prepare(root):
             )
         # Cleanup modules take the same OS lock. Acquisition can continue appending.
         with (root / "runtime/backup.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             command([pg / "pg_dump", "-Fc", "-f", folder / "catalog.dump"], env=env)
+            check_preparation()
             command(
                 [
                     pg / "pg_basebackup",
@@ -69,19 +86,21 @@ def prepare(root):
                     "-Fp",
                     "-X",
                     "stream",
-                    "--checkpoint=fast",
+                    "--checkpoint=spread",
+                    "--max-rate=16M",
                 ],
                 env=env,
             )
             command([pg / "pg_verifybackup", folder / "postgres"])
+            check_preparation()
             for name in ["capture.sqlite3", "archive.sqlite3"]:
                 if name == "archive.sqlite3" and not (root / "runtime" / name).exists():
                     continue
                 with (
-                    sqlite3.connect(root / "runtime" / name) as src,
+                    sqlite3.connect(root / "runtime" / name, timeout=5) as src,
                     sqlite3.connect(folder / name) as dst,
                 ):
-                    src.backup(dst)
+                    src.backup(dst, pages=256, sleep=0.1, progress=lambda *_: check_preparation())
                     assert dst.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             with sqlite3.connect(folder / "capture.sqlite3") as capture:
                 offsets = dict(
@@ -139,6 +158,7 @@ def prepare(root):
                 if not source.exists():
                     continue
                 for path in source.rglob("*"):
+                    check_preparation()
                     if not path.is_file() or path.is_symlink():
                         continue
                     relative = path.relative_to(root / "runtime")
@@ -177,9 +197,10 @@ def prepare(root):
                     "SELECT pg_walfile_name(pg_current_wal_lsn())"
                 ).fetchone()[0]
                 pgdb.execute("SELECT pg_switch_wal()")
-            deadline = time.monotonic() + 90
+            wal_deadline = time.monotonic() + 90
             while not (root / "infra/wal" / wal).exists():
-                if time.monotonic() > deadline:
+                check_preparation()
+                if time.monotonic() > wal_deadline:
                     raise RuntimeError("WAL archive did not complete")
                 time.sleep(1)
             manifest.update(recovery_target=target, wal_required=wal)
@@ -194,6 +215,7 @@ def prepare(root):
         return folder
     except Exception as exc:
         status(root, "backup-status.json", False, error=type(exc).__name__)
+        shutil.rmtree(folder, ignore_errors=True)
         raise
 
 
