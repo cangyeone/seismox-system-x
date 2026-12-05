@@ -2719,6 +2719,18 @@ body.broadcast-immersive #root > .app-shell {
 
 /* These surfaces also have translucent gradients in dark mode. Use a readable
    light surface wherever text or controls sit over the satellite imagery. */
+:root[data-theme="light"] .broadcast-stage .broadcast-event {
+  isolation: isolate;
+}
+:root[data-theme="light"] .broadcast-stage .broadcast-event::before {
+  position: absolute;
+  inset: -10px -12px;
+  z-index: -1;
+  content: "";
+  border-radius: 10px;
+  background: #f2f8fbeb;
+  pointer-events: none;
+}
 :root[data-theme="light"] .broadcast-stage .broadcast-card,
 :root[data-theme="light"] .broadcast-stage .floating-card,
 :root[data-theme="light"] .broadcast-stage .broadcast-settings {

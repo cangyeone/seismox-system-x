@@ -568,7 +568,7 @@ export default function App() {
                   "status-dot " + (overview?.sources.catalog?.ok ? "" : "off")
                 }
               />
-              {overview?.sources.catalog?.ok ? "USGS 已连接" : "等待连接"}
+              {overview ? overview.sources.catalog?.ok ? "USGS 已连接" : "等待连接" : "状态待同步"}
               <span className="status-secondary">
                 {" "}
                 / {String(overview?.collector?.server || "公共 FDSN")}
@@ -584,7 +584,7 @@ export default function App() {
                     : "off")
                 }
               />
-              {fresh(String(overview?.collector?.heartbeat || ""))
+              {!overview ? "状态待同步" : fresh(String(overview.collector?.heartbeat || ""))
                 ? "运行中"
                 : "未运行"}
             </span>
@@ -596,7 +596,7 @@ export default function App() {
                   (fresh(overview?.worker?.heartbeat) ? "" : "off")
                 }
               />
-              {fresh(overview?.worker?.heartbeat) ? "就绪" : "工作进程未启动"}
+              {!overview ? "状态待同步" : fresh(overview.worker?.heartbeat) ? "就绪" : "工作进程未启动"}
             </span>
             <span className="status-secondary">
               自动刷新 8 s · 所有时间 UTC
