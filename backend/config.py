@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     )
     broadcast_llm_provider: Literal["local", "cloud"] = "cloud"
     api_token: str = ""  # Deprecated, deliberately grants no access.
+    backoffice_owner_id: str = ""  # Optional stable ID for a single-owner deployment.
+    zhihu_review_app_id: str = ""
+    zhihu_review_app_key: SecretStr = SecretStr("")
+    zhihu_review_redirect_uri: str = ""
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "qwen3:4b"
     llm_api_key: str = ""

@@ -20,6 +20,7 @@ def routers(role):
     elif role == "review":
         result.append(import_module("backend.auth").router)
         result.append(import_module("backend.http.science").router)
+        result.append(import_module("backend.http.zhihu_review").router)
     return result
 
 

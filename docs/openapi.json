@@ -147,6 +147,28 @@
         "title": "Association",
         "type": "object"
       },
+      "Confirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 2,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
       "Credentials": {
         "properties": {
           "current_password": {
@@ -1226,6 +1248,21 @@
         "title": "Setup",
         "type": "object"
       },
+      "StartReview": {
+        "properties": {
+          "event_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "title": "StartReview",
+        "type": "object"
+      },
       "StationInput": {
         "properties": {
           "channel": {
@@ -1711,6 +1748,11 @@
       "ModelRelay": {
         "in": "header",
         "name": "X-SeismicX-Relay",
+        "type": "apiKey"
+      },
+      "ZhihuReview": {
+        "in": "cookie",
+        "name": "__Secure-seismicx-zhihu-review",
         "type": "apiKey"
       }
     }
@@ -7226,6 +7268,619 @@
         "x-access": "public",
         "x-module": "api",
         "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/review/zhihu/auth/callback": {
+      "get": {
+        "description": "知乎 HTTPS 回调，校验浏览器会话、时效和 state 后消费授权码。成功返回到待复核事件并设置独立复核 Cookie。",
+        "operationId": "zhihu_callback_api_review_zhihu_auth_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "authorization_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Zhihu Callback",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/review/zhihu/events/{eid}/confirm": {
+      "post": {
+        "description": "通过知乎授权确认待复核事件。仅允许 candidate → reviewed，提交 version 和 reason，写入审计；无法编辑震级、震相或后台配置。",
+        "operationId": "zhihu_confirm_api_review_zhihu_events__eid__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ZhihuReview": []
+          }
+        ],
+        "summary": "Zhihu Confirm",
+        "tags": [
+          "review"
+        ],
+        "x-access": "zhihu-review",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
+      }
+    },
+    "/api/review/zhihu/logout": {
+      "post": {
+        "description": "撤销当前浏览器的知乎复核会话。",
+        "operationId": "zhihu_logout_api_review_zhihu_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Zhihu Logout",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
+      }
+    },
+    "/api/review/zhihu/session": {
+      "get": {
+        "description": "知乎人工确认的配置与会话状态，仅返回 available、authenticated。",
+        "operationId": "zhihu_session_api_review_zhihu_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Zhihu Session",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "bounded-backoff"
+      }
+    },
+    "/api/review/zhihu/start": {
+      "post": {
+        "description": "用待复核事件 ID 开始授权。仅接受本站同源请求，返回知乎授权地址及临时会话 Cookie。",
+        "operationId": "zhihu_start_api_review_zhihu_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Zhihu Start",
+        "tags": [
+          "review"
+        ],
+        "x-access": "public",
+        "x-module": "review",
+        "x-retry": "read-before-retry"
       }
     },
     "/api/science": {

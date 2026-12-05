@@ -362,6 +362,46 @@ PickInput + 当前 version；返回 {id}，版本加一；旧版本 409，关联
 数据库可读：status=ready,time；失败为 503。外部数据源和模型不可用不阻止就绪。
 
 
+## GET `/api/review/zhihu/auth/callback`
+
+模块 `review` · 权限 `public` · 操作 `zhihu_callback_api_review_zhihu_auth_callback_get`
+
+知乎 HTTPS 回调，校验浏览器会话、时效和 state 后消费授权码。成功返回到待复核事件并设置独立复核 Cookie。
+
+- `authorization_code`：query，可选，`{"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Authorization Code"}`
+- `state`：query，可选，`{"anyOf": [{"type": "string"}, {"type": "null"}], "title": "State"}`
+
+## POST `/api/review/zhihu/events/{eid}/confirm`
+
+模块 `review` · 权限 `zhihu-review` · 操作 `zhihu_confirm_api_review_zhihu_events__eid__confirm_post`
+
+通过知乎授权确认待复核事件。仅允许 candidate → reviewed，提交 version 和 reason，写入审计；无法编辑震级、震相或后台配置。
+
+- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
+- JSON 请求体：`#/components/schemas/Confirmation`
+
+## POST `/api/review/zhihu/logout`
+
+模块 `review` · 权限 `public` · 操作 `zhihu_logout_api_review_zhihu_logout_post`
+
+撤销当前浏览器的知乎复核会话。
+
+
+## GET `/api/review/zhihu/session`
+
+模块 `review` · 权限 `public` · 操作 `zhihu_session_api_review_zhihu_session_get`
+
+知乎人工确认的配置与会话状态，仅返回 available、authenticated。
+
+
+## POST `/api/review/zhihu/start`
+
+模块 `review` · 权限 `public` · 操作 `zhihu_start_api_review_zhihu_start_post`
+
+用待复核事件 ID 开始授权。仅接受本站同源请求，返回知乎授权地址及临时会话 Cookie。
+
+- JSON 请求体：`#/components/schemas/StartReview`
+
 ## GET `/api/science`
 
 模块 `review` · 权限 `admin` · 操作 `science_status_api_science_get`

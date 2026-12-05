@@ -28,7 +28,7 @@ export async function api<T>(
     const error = await response
       .json()
       .catch(() => ({ detail: response.statusText }));
-    if (response.status === 401 && path !== "/auth/login")
+    if (response.status === 401 && path !== "/auth/login" && !path.startsWith("/review/zhihu/"))
       window.dispatchEvent(new Event("seismicx-session-expired"));
     throw new ApiError(
       typeof error.detail === "string"

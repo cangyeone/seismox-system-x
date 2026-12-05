@@ -7,6 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from .db import connect, one, rows
+from .config import settings
 from . import accounts
 from .accounts import init_auth, password_hash, verify  # noqa: F401 - public compatibility
 
@@ -19,9 +20,13 @@ def identity(request):
     token = request.cookies.get(COOKIE, "")
     if not token or len(token) > 128:
         return None
+    owner = settings.backoffice_owner_id
     return one(
-        "SELECT s.token_hash,s.csrf,s.expires,u.id AS user_id,u.username,u.role FROM admin_user_sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>? AND u.enabled=1",
-        (hashlib.sha256(token.encode()).hexdigest(), time.time()),
+        "SELECT s.token_hash,s.csrf,s.expires,u.id AS user_id,u.username,u.role "
+        "FROM admin_user_sessions s JOIN admin_users u ON u.id=s.user_id "
+        "WHERE s.token_hash=? AND s.expires>? AND u.enabled=1 "
+        "AND (?='' OR (u.id=? AND u.role='owner'))",
+        (hashlib.sha256(token.encode()).hexdigest(), time.time(), owner, owner),
     )
 
 
@@ -114,7 +119,12 @@ def login(data: Login, request: Request, response: Response):
         data.password,
         account["password_hash"] if account else "00" * 16 + ":" + "00" * 64,
     )
-    if not account or not valid or not account["enabled"]:
+    if (
+        not account
+        or not valid
+        or not account["enabled"]
+        or not accounts.backoffice_allowed(account)
+    ):
         raise HTTPException(401, "用户名或密码不正确")
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     expires = time.time() + TTL
@@ -126,6 +136,7 @@ def login(data: Login, request: Request, response: Response):
         if (
             not latest
             or not latest["enabled"]
+            or not accounts.backoffice_allowed(latest)
             or latest["version"] != account["version"]
         ):
             raise HTTPException(401, "账号已更新，请重新登录")
@@ -148,6 +159,7 @@ def login(data: Login, request: Request, response: Response):
         "user_id": account["id"],
         "username": account["username"],
         "role": account["role"],
+        "single_owner": bool(settings.backoffice_owner_id),
         "csrf": csrf,
         "expires": expires,
     }
@@ -159,7 +171,13 @@ def session(request: Request):
     return {
         "authenticated": bool(user),
         **(
-            {k: user[k] for k in ("user_id", "username", "role", "csrf", "expires")}
+            {
+                **{
+                    k: user[k]
+                    for k in ("user_id", "username", "role", "csrf", "expires")
+                },
+                "single_owner": bool(settings.backoffice_owner_id),
+            }
             if user
             else {}
         ),

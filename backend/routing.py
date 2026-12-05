@@ -3,6 +3,7 @@
 import re
 
 ROLES = ("api", "review", "waveforms", "analysis")
+ZHIHU_REVIEW_PREFIX = "/api/review/zhihu"
 
 
 def service_for(path, method="GET"):
@@ -12,7 +13,15 @@ def service_for(path, method="GET"):
         r"/api/broadcast/events/[^/]+/waves", path
     ):
         return "waveforms"
-    if path.startswith(("/api/auth/", "/api/settings", "/api/jobs", "/api/science")):
+    if path.startswith(
+        (
+            "/api/auth/",
+            "/api/settings",
+            "/api/jobs",
+            "/api/science",
+            ZHIHU_REVIEW_PREFIX + "/",
+        )
+    ):
         return "review"
     if method not in {"GET", "HEAD", "OPTIONS"} and (
         path.startswith(("/api/events", "/api/picks", "/api/stations"))

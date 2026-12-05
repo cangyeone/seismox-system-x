@@ -118,7 +118,9 @@ function readSettings(): TourSettings {
 }
 function initialMode(): DisplayMode {
   if (location.pathname === "/admin") return "fixed";
-  if (new URLSearchParams(location.search).get("view") === "broadcast")
+  const params = new URLSearchParams(location.search);
+  if (params.has("review_event") || params.has("review_error")) return "map";
+  if (params.get("view") === "broadcast")
     return "tour";
   const saved = localStorage.getItem("seismicx-display-mode");
   return saved === "fixed" || saved === "tour" ? saved : "map";

@@ -5,11 +5,9 @@ import type { AdminSession } from "./auth";
 export default function Access({
   onReady,
   onBack,
-  review = false,
 }: {
   onReady: (session: AdminSession) => void;
   onBack: () => void;
-  review?: boolean;
 }) {
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
@@ -30,11 +28,11 @@ export default function Access({
     <div className="admin-access">
       <section className="panel access-panel">
         <ShieldCheck size={34} className="teal" />
-        <h1>{initialized === false ? "首次部署初始化" : review ? "人工复核登录" : "后台管理"}</h1>
+        <h1>{initialized === false ? "首次部署初始化" : "后台管理"}</h1>
         <p className="muted">
           {initialized === false
             ? "使用服务器生成的一次性初始化码，创建首位账号管理员。初始化后即可添加其他用户。"
-            : review ? "登录后可提交人工确认与校正。" : "登录后管理算法参数、台站与地震目录。"}
+            : "登录后管理算法参数、台站与地震目录。"}
         </p>
         {initialized === false && (
           <p className="muted">

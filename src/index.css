@@ -2440,6 +2440,10 @@ summary {
 .modal .admin-access { min-height: auto; padding: 0; }
 .modal .admin-access .access-panel { width: 100%; border: 0; box-shadow: none; }
 #review-confirmation { scroll-margin-top: 85px; }
+.zhihu-review { padding: 20px; }
+.zhihu-review h3 { margin: 0 0 12px; overflow-wrap: anywhere; }
+.zhihu-review form, .zhihu-review label { display: grid; gap: 10px; }
+.zhihu-review-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 @media (max-width: 680px) {
   .system-algorithms { grid-template-columns: 1fr; }
 }

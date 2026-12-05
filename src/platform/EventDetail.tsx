@@ -21,13 +21,11 @@ export default function EventDetail({
   onBack,
   onChange,
   onRequestReview,
-  focusReview,
 }: {
   id: string;
   onBack: () => void;
   onChange: () => void;
   onRequestReview: () => void;
-  focusReview: boolean;
 }) {
   const admin = useAdmin();
   const [event, setEvent] = useState<Quake | null>(null),
@@ -45,9 +43,6 @@ export default function EventDetail({
     load();
   }, [id]);
   const showConfirmation = () => document.getElementById("review-confirmation")?.scrollIntoView({ block: "start" });
-  useEffect(() => {
-    if (admin && focusReview && event) showConfirmation();
-  }, [admin, focusReview, event?.id]);
   if (!event)
     return (
       <>

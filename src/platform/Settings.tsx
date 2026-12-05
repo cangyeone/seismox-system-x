@@ -627,7 +627,7 @@ export default function SettingsPage({ jobs }: { jobs: Job[] }) {
           </div>
         </form>
       )}
-      <Users session={session} />
+      {!session?.single_owner && <Users session={session} />}
       <section className="panel admin-section credentials-panel">
         <div className="panel-head">
           <h3>

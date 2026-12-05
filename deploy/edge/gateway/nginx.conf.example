@@ -6,7 +6,11 @@ events { worker_connections 1024; }
 http {
   include /etc/nginx/mime.types;
   default_type application/octet-stream;
-  access_log /var/log/nginx/seismicx-access.log;
+  map $uri $seismicx_access_logged {
+    default 1;
+    /api/review/zhihu/auth/callback 0;
+  }
+  access_log /var/log/nginx/seismicx-access.log combined if=$seismicx_access_logged;
   server_tokens off;
   gzip on;
   gzip_vary on;

@@ -1,6 +1,7 @@
 """Access classification shared by enforcement and generated API documentation."""
 
 import re
+from ..routing import ZHIHU_REVIEW_PREFIX
 
 
 def access_for(path, method):
@@ -11,6 +12,17 @@ def access_for(path, method):
         return "relay"
     if path == "/api/analysis" and method == "POST":
         return "conditional"
+    if method == "POST" and re.fullmatch(
+        ZHIHU_REVIEW_PREFIX + r"/events/[^/]+/confirm", path
+    ):
+        return "zhihu-review"
+    if (method, path.removeprefix(ZHIHU_REVIEW_PREFIX)) in {
+        ("GET", "/session"),
+        ("GET", "/auth/callback"),
+        ("POST", "/start"),
+        ("POST", "/logout"),
+    } and path.startswith(ZHIHU_REVIEW_PREFIX + "/"):
+        return "public"
     if method in ("GET", "HEAD") and (
         path
         in {

@@ -4,6 +4,7 @@ export interface AdminSession {
   username?: string;
   user_id?: string;
   role?: "owner" | "admin";
+  single_owner?: boolean;
   csrf?: string;
   expires?: number;
 }

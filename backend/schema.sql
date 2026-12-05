@@ -103,6 +103,10 @@ CREATE INDEX IF NOT EXISTS admin_user_session_owner ON admin_user_sessions(user_
 CREATE INDEX IF NOT EXISTS admin_user_session_expiry ON admin_user_sessions(expires);
 CREATE TABLE IF NOT EXISTS admin_setup (
  id INTEGER PRIMARY KEY CHECK(id=1), token_hash TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS zhihu_review_sessions (
+ token_hash TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+ state_hash TEXT, expires REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS zhihu_review_session_expiry ON zhihu_review_sessions(expires);
 
 CREATE TABLE IF NOT EXISTS stream_domains (
  kind TEXT PRIMARY KEY, partitions INTEGER NOT NULL, storage_identity TEXT NOT NULL);

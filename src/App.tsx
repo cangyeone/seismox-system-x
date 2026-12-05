@@ -52,6 +52,7 @@ import AnalysisPage from "./platform/Analysis";
 import LiveStation from "./platform/LiveStation";
 import SettingsPage, { Jobs } from "./platform/Settings";
 import SystemProfile, { type SystemData } from "./platform/SystemProfile";
+import ZhihuReview from "./platform/ZhihuReview";
 const navigation = [
   { id: "overview", label: "监测总览", icon: Activity },
   { id: "stations", label: "台站分布", icon: Radio },
@@ -124,21 +125,25 @@ export default function App() {
     }
   };
   const [liveStation, setLiveStation] = useState<Station | null>(null);
+  const [reviewReturn] = useState(() => new URLSearchParams(location.search));
+  const reviewEvent = reviewReturn.get("review_event");
+  const reviewError = reviewReturn.get("review_error");
   const [page, setPage] = useState(
-      location.pathname === "/admin" ? "settings" : "overview",
+      location.pathname === "/admin" ? "settings" : reviewEvent ? "review" : "overview",
     ),
     [events, setEvents] = useState<Quake[]>([]),
     [stations, setStations] = useState<Station[]>([]),
     [overview, setOverview] = useState<Overview | null>(null),
     [profile, setProfile] = useState<SystemData | null>(null),
     [jobs, setJobs] = useState<Job[]>([]),
-    [selected, setSelected] = useState<string | null>(null),
-    [reviewFocus, setReviewFocus] = useState<string | null>(null),
-    [error, setError] = useState(""),
+    [selected, setSelected] = useState<string | null>(reviewEvent),
+    [error, setError] = useState(reviewError === "state"
+      ? "知乎登录回调未能验证，请从待复核事件重新登录。"
+      : reviewError === "authorization" ? "知乎授权未完成，请重新登录。" : ""),
     [dataError, setDataError] = useState(""),
     [notice, setNotice] = useState(""),
     [refreshing, setRefreshing] = useState(false),
-    [modal, setModal] = useState(""),
+    [modal, setModal] = useState(reviewEvent ? "review-login" : ""),
     [query, setQuery] = useState(""),
     [source, setSource] = useState("all"),
     [status, setStatus] = useState("all"),
@@ -149,6 +154,9 @@ export default function App() {
     [total, setTotal] = useState(0),
     [offset, setOffset] = useState(0);
   const requestVersion = useRef(0);
+  useEffect(() => {
+    if (reviewEvent || reviewError) history.replaceState(null, "", location.pathname);
+  }, [reviewEvent, reviewError]);
   const reload = useCallback(async (signal = AbortSignal.timeout(12000)) => {
     const version = ++requestVersion.current;
     if (page === "overview" || page === "system") {
@@ -241,7 +249,6 @@ export default function App() {
   };
   const onSelect = (e: Quake) => {
     setSelected(e.id);
-    setReviewFocus(null);
     setNotice("");
   };
   const sync = async () => {
@@ -384,7 +391,6 @@ export default function App() {
                 onBack={() => setSelected(null)}
                 onChange={reload}
                 onRequestReview={() => setModal("review-login")}
-                focusReview={reviewFocus === selected}
               />
             ) : (
               <>
@@ -613,10 +619,12 @@ export default function App() {
         )}
         {modal === "review-login" && selected && (
           <Modal title="提交人工确认" onClose={() => setModal("")}>
-            <Access review onBack={() => setModal("")} onReady={(s) => {
-              setSession(s);
-              setReviewFocus(selected);
+            <ZhihuReview key={selected} eventId={selected} onConfirmed={() => {
               setModal("");
+              setSelected(null);
+              setPage("review");
+              setNotice("目录事件已确认，确认依据已写入审计。");
+              void reload();
             }} />
           </Modal>
         )}

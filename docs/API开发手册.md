@@ -83,6 +83,10 @@ GET 可指数退避重试并设总期限。人工录入、标注、修改和科�
 
 **后台配置**：GET `/api/settings` 中 `runtime={revision,config,updated_at}`；PUT 提交 `{revision,config}`，旧 revision 返回 409。`runtime_schema` 与 OpenAPI 的 `RuntimeConfig` 描述所有震相、关联、定位和系统参数。科学任务保留提交时的配置快照，后续改参数不会偷偷改写运行中的任务。
 
+**知乎人工确认**：`/api/review/zhihu/session` 查询复核会话，`POST /api/review/zhihu/start` 接收 `event_id` 并返回知乎授权地址。回调地址为公网 `/api/review/zhihu/auth/callback`，需在知乎开放平台登记同一个 HTTPS URL。反向代理关闭该回调的访问日志，服务端校验临时会话、有效期和 `state` 后才交换授权码。只保留限时的复核会话摘要，授权令牌随交换请求结束释放。
+
+`POST /api/review/zhihu/events/{eid}/confirm` 接收当前 `version` 和 `reason`，将候选事件标记为已复核并写入审计。审计标识为知乎授权会话，系统不读取用户资料。此权限仅适用于候选事件的确认，后台使用独立账号体系。设置 `SEISMICX_BACKOFFICE_OWNER_ID` 可将后台锁定到现存账号管理员的稳定 ID。
+
 地图瓦片 `kind=elevation|satellite|relief`，分别最高 z=12/8/12；x/y 在 `[0,2^z)`，二进制响应保留来源类型。CSV 导出含表头并处理公式注入；QuakeML 深度单位为米。
 
 ## 调用示例

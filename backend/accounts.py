@@ -5,6 +5,7 @@ import hmac
 import secrets
 import time
 import uuid
+from .config import settings
 from .db import connect, one, audit, now, transaction_lock
 
 PUBLIC_FIELDS = (
@@ -22,6 +23,11 @@ class AccountError(ValueError):
     def __init__(self, message, status=409):
         super().__init__(message)
         self.status = status
+
+
+def backoffice_allowed(user):
+    owner = settings.backoffice_owner_id
+    return not owner or (user["id"] == owner and user["role"] == "owner")
 
 
 def password_hash(password):
@@ -132,6 +138,8 @@ def insert(db, username, digest, role):
 
 
 def create(username, password, *, role="owner", actor_id=None, token=None):
+    if settings.backoffice_owner_id:
+        raise AccountError("本部署仅允许指定的后台账号", 403)
     digest = password_hash(password)
     with connect() as db:
         lock(db)
@@ -170,6 +178,8 @@ def change(
     current_password=None,
     recovery=False,
 ):
+    if settings.backoffice_owner_id and not recovery and current_password is None:
+        raise AccountError("本部署仅允许指定的后台账号", 403)
     digest = password_hash(password) if password else None
     with connect() as db:
         lock(db)

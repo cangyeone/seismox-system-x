@@ -60,6 +60,11 @@ DESCRIPTIONS = {
     "analysis": "返回 statistics 与分析说明（详见开发手册）；use_llm=false 可公开统计，true 必须管理员；模型不可用 502，不篡改目录。",
     "catalog_report": "GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告、图表数据和模型信息。默认使用配置的 DeepSeek V4 Flash。days 仅 1/7/30/3650。",
     "relay_model": "兼容的服务端专用转发，需要 X-SeismicX-Relay；返回 payload,model,output_limit。输入 system+user 两条消息，总预算严格小于 7900；非公开自由代理。",
+    "zhihu_session": "知乎人工确认的配置与会话状态，仅返回 available、authenticated。",
+    "zhihu_start": "用待复核事件 ID 开始授权。仅接受本站同源请求，返回知乎授权地址及临时会话 Cookie。",
+    "zhihu_callback": "知乎 HTTPS 回调，校验浏览器会话、时效和 state 后消费授权码。成功返回到待复核事件并设置独立复核 Cookie。",
+    "zhihu_confirm": "通过知乎授权确认待复核事件。仅允许 candidate → reviewed，提交 version 和 reason，写入审计；无法编辑震级、震相或后台配置。",
+    "zhihu_logout": "撤销当前浏览器的知乎复核会话。",
 }
 
 
@@ -72,6 +77,7 @@ def enrich(raw):
         "AdminSession": {"type": "apiKey", "in": "cookie", "name": "seismicx_admin"},
         "CSRF": {"type": "apiKey", "in": "header", "name": "X-CSRF-Token"},
         "ModelRelay": {"type": "apiKey", "in": "header", "name": "X-SeismicX-Relay"},
+        "ZhihuReview": {"type": "apiKey", "in": "cookie", "name": "__Secure-seismicx-zhihu-review"},
     }
     for path, operations in result["paths"].items():
         for method, op in operations.items():
@@ -84,6 +90,8 @@ def enrich(raw):
             op["security"] = (
                 [{"ModelRelay": []}]
                 if access == "relay"
+                else [{"ZhihuReview": []}]
+                if access == "zhihu-review"
                 else [{"AdminSession": [], **({"CSRF": []} if method != "get" else {})}]
                 if access in {"admin", "owner"}
                 else []
