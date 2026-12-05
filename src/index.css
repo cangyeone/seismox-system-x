@@ -1244,54 +1244,6 @@ td small {
 .provenance svg {
   margin-right: 5px;
 }
-.analysis-charts {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-.bar-chart {
-  height: 260px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-around;
-  padding: 30px 24px;
-  gap: 12px;
-}
-.bar-chart > div {
-  flex: 1;
-  max-width: 68px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.bar-chart > div > span {
-  display: block;
-  width: 100%;
-  max-width: 45px;
-  background: var(--chart-fill);
-  border-top: 2px solid var(--teal);
-  border-radius: 2px 2px 0 0;
-}
-.bar-chart b {
-  font:
-    10px "IBM Plex Mono",
-    monospace;
-  color: var(--text-secondary);
-}
-.bar-chart small {
-  font:
-    9px "IBM Plex Mono",
-    monospace;
-  white-space: nowrap;
-  height: 12px;
-}
-.amber-bars > div > span {
-  background: var(--chart-amber);
-  border-color: var(--amber);
-}
 .assistant-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1554,9 +1506,6 @@ summary {
   .settings-grid {
     grid-template-columns: 1fr;
   }
-  .analysis-charts {
-    grid-template-columns: 1fr;
-  }
   .filterbar {
     flex-wrap: wrap;
   }
@@ -1745,14 +1694,6 @@ summary {
   }
   .assistant-options {
     align-items: flex-start;
-  }
-  .analysis-charts {
-    gap: 16px;
-  }
-  .bar-chart {
-    padding: 20px;
-    height: 230px;
-    gap: 8px;
   }
   .settings-grid {
     gap: 16px;
@@ -2324,7 +2265,7 @@ summary {
   margin: 10px 0;
 }
 .assistant-body.activity-report-layout {
-  grid-template-columns: minmax(175px, 0.48fr) minmax(0, 1.52fr);
+  grid-template-columns: minmax(185px, 0.48fr) minmax(0, 1.52fr);
 }
 .analysis-text.activity-report-content {
   max-height: none;
@@ -2541,6 +2482,24 @@ summary {
   min-height: 34px;
   white-space: nowrap;
 }
+.analysis-sidebar {
+  min-width: 0;
+}
+.analysis-counts {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.analysis-counts dt {
+  color: var(--text-secondary);
+}
+.analysis-counts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .analysis-references {
   min-width: 0;
   min-height: 0;
@@ -2548,6 +2507,9 @@ summary {
   max-height: 620px;
   overflow: auto;
   overscroll-behavior: contain;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 .analysis-source-group h4 { margin: 0 0 10px; font-size: 13px; }
 .analysis-source-group + .analysis-source-group { margin-top: 18px; }
@@ -2560,8 +2522,7 @@ summary {
 .analysis-custom-question { margin-top: 16px; }
 .analysis-custom-question textarea { min-height: 90px; margin-top: 7px; }
 @media (max-width: 740px) {
-  .assistant-body.activity-report-layout { grid-template-columns: minmax(0, 1fr); }
-  .analysis-references { grid-row: 2; max-height: 280px; }
+  .analysis-references { max-height: 180px; }
 }
 
 .system-information-tabs {

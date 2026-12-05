@@ -1,9 +1,10 @@
 import { useAdmin } from "./auth";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const MarkdownReport = lazy(() => import("./MarkdownReport"));
-import { Sparkles, BarChart3, ExternalLink } from "lucide-react";
+import { Sparkles, ExternalLink } from "lucide-react";
+import ActivityReportChart from "./ActivityReportChart";
 import { api, temporaryFailure, value } from "./api";
-import type { Analysis as AnalysisResult, AnalysisReference } from "./types";
+import type { Analysis as AnalysisResult, AnalysisReference, Stats } from "./types";
 const defaultQuestion = "分析当前目录的质量、震级分布与地震活动性变化。";
 interface ReportStatus {
   status: string;
@@ -43,13 +44,16 @@ export default function AnalysisPage() {
     [question, setQuestion] = useState(defaultQuestion),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [statistics, setStatistics] = useState<Stats>();
+  const [statisticsStatus, setStatisticsStatus] = useState("");
   const request = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState("");
   useEffect(() => {
     request.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
     setResult(null);
+    setStatistics(undefined);
+    setStatisticsStatus("");
     setError("");
     setBusy(false);
     setProgress("");
@@ -61,12 +65,18 @@ export default function AnalysisPage() {
             body: JSON.stringify({ days, source, use_llm: false }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
           });
-          if (!controller.signal.aborted) { setResult(stats); setProgress(""); }
+          if (!controller.signal.aborted) {
+            setStatistics(stats.statistics);
+            setStatisticsStatus("");
+          }
           return;
         } catch (error) {
           if (controller.signal.aborted) return;
-          if (!temporaryFailure(error)) { setError((error as Error).message); return; }
-          setProgress("目录统计更新延迟，正在重试…");
+          if (!temporaryFailure(error)) {
+            setStatisticsStatus((error as Error).message);
+            return;
+          }
+          setStatisticsStatus("目录统计更新延迟，正在重试…");
           await wait(8000, controller.signal);
         }
       }
@@ -81,6 +91,7 @@ export default function AnalysisPage() {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    setResult(null);
     setBusy(true);
     setError("");
     setProgress("正在提交智能解读报告任务…");
@@ -140,7 +151,7 @@ export default function AnalysisPage() {
       }
     }
   };
-  const stats = result?.statistics;
+  const stats = result?.statistics ?? statistics;
   const hasActivityReport = result?.mode === "llm" && result.provider === "activity";
   return (
     <>
@@ -176,82 +187,6 @@ export default function AnalysisPage() {
           <option value="manual">人工目录</option>
         </select>
       </div>
-      <div className="metrics">
-        <div>
-          <span>目录事件</span>
-          <b>
-            {stats?.count ?? "—"}
-            <small>个</small>
-          </b>
-        </div>
-        <div>
-          <span>最大震级</span>
-          <b>
-            {value(stats?.magnitude_max)}
-            <small>M</small>
-          </b>
-        </div>
-        <div>
-          <span>已复核 / 候选</span>
-          <b>
-            {stats?.reviewed ?? 0}
-            <small>/ {stats?.candidates ?? 0}</small>
-          </b>
-        </div>
-        <div>
-          <span>缺失震级</span>
-          <b>
-            {stats?.missing_magnitude ?? 0}
-            <small>个</small>
-          </b>
-        </div>
-      </div>
-      {!hasActivityReport && <div className="analysis-charts">
-        <section className="panel">
-          <div className="panel-head">
-            <h3>
-              <BarChart3 size={17} /> 每日事件数
-            </h3>
-            <span>UTC</span>
-          </div>
-          <div className="bar-chart">
-            {stats?.daily.slice(-30).map((d, i, all) => (
-              <div key={d.date} title={`${d.date}: ${d.count}`}>
-                <b>{d.count || ""}</b>
-                <span
-                  style={{
-                    height: `${Math.max(2, (d.count / Math.max(1, ...all.map((x) => x.count))) * 160)}px`,
-                  }}
-                />
-                <small>
-                  {i % Math.max(1, Math.floor(all.length / 7)) === 0
-                    ? d.date.slice(5)
-                    : ""}
-                </small>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="panel">
-          <div className="panel-head">
-            <h3>震级分布</h3>
-            <span>分箱 ΔM = 0.5</span>
-          </div>
-          <div className="bar-chart amber-bars">
-            {stats?.magnitude_histogram.map((d, _, all) => (
-              <div key={d.magnitude}>
-                <b>{d.count}</b>
-                <span
-                  style={{
-                    height: `${Math.max(2, (d.count / Math.max(1, ...all.map((x) => x.count))) * 160)}px`,
-                  }}
-                />
-                <small>{d.magnitude.toFixed(1)}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>}
       <section className="panel analysis-assistant">
         <div className="panel-head">
           <h3>
@@ -260,9 +195,23 @@ export default function AnalysisPage() {
           <span className="muted">DeepSeek V4 Flash</span>
         </div>
         <div className="assistant-body activity-report-layout">
-          <aside className="analysis-references" aria-label="报告参考来源">
-            <ReferenceLinks title="参考文献" items={result?.references?.literature} />
-            <ReferenceLinks title="网页来源" items={result?.references?.web} />
+          <aside className="analysis-sidebar" aria-label="目录统计与报告来源">
+            <section className="analysis-source-group">
+              <h4>目录统计</h4>
+              <dl className="analysis-counts">
+                <dt>目录事件</dt><dd>{stats ? `${stats.count} 个` : "—"}</dd>
+                <dt>最大震级</dt><dd>{stats?.magnitude_max == null ? "—" : `${value(stats.magnitude_max)} M`}</dd>
+                <dt>已复核 / 候选</dt><dd>{stats ? `${stats.reviewed} / ${stats.candidates}` : "—"}</dd>
+                <dt>缺失震级</dt><dd>{stats ? `${stats.missing_magnitude} 个` : "—"}</dd>
+              </dl>
+              {statisticsStatus && !result && <p role="status" className="muted">{statisticsStatus}</p>}
+            </section>
+            {result?.references && (
+              <div className="analysis-references" aria-label="报告参考来源">
+                <ReferenceLinks title="参考文献" items={result.references.literature} />
+                <ReferenceLinks title="网页来源" items={result.references.web} />
+              </div>
+            )}
             {admin && (
               <details className="analysis-custom-question">
                 <summary>自定义分析问题</summary>
@@ -281,21 +230,24 @@ export default function AnalysisPage() {
             aria-label="目录分析报告"
             aria-busy={busy}
           >
-            <span className="teal">
-              {result?.mode === "llm" ? result.model : "统计分析"}
-            </span>
+            {result?.model && <span className="teal">{result.model}</span>}
             {error && <p role="alert" className="error-text">{error}</p>}
             {progress && (
               <p role="status" className="analysis-progress">
                 {progress}
               </p>
             )}
-            <Suspense fallback={<p>正在准备报告…</p>}>
-              <MarkdownReport
-                text={result?.text || "选择数据范围并开始分析。"}
-                statistics={hasActivityReport ? stats : undefined}
-              />
-            </Suspense>
+            {busy && stats && (
+              <div className="analysis-chart-preview" aria-label="报告图表预览">
+                <ActivityReportChart kind="timeline" stats={stats} />
+                <ActivityReportChart kind="magnitude" stats={stats} />
+              </div>
+            )}
+            {result?.text ? (
+              <Suspense fallback={<p>正在准备报告…</p>}>
+                <MarkdownReport text={result.text} statistics={hasActivityReport ? stats : undefined} />
+              </Suspense>
+            ) : !busy && !error && <p>选择数据范围并生成报告。</p>}
             {result?.total_budget && (
               <small>输入上限 + 输出预算：{result.total_budget} tokens</small>
             )}
@@ -306,14 +258,12 @@ export default function AnalysisPage() {
             )}
           </div>
         </div>
-        <div className="analysis-caveats">
-          {result?.mode === "llm" && (
-            <p>模型文字供辅助解读，数量和单位以目录统计为准。</p>
-          )}
-          {stats?.caveats.map((c) => (
-            <p key={c}>{c}</p>
-          ))}
-        </div>
+        {result && (
+          <div className="analysis-caveats">
+            {result.mode === "llm" && <p>模型文字供辅助解读，数量和单位以目录统计为准。</p>}
+            {stats?.caveats.map((c) => <p key={c}>{c}</p>)}
+          </div>
+        )}
       </section>
     </>
   );
