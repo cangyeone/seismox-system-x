@@ -1,4 +1,5 @@
 import { Activity, Cpu, GitMerge, LocateFixed, Radio, Waves } from "lucide-react";
+import { useState } from "react";
 import { time, value } from "./api";
 import type { Overview } from "./types";
 
@@ -22,18 +23,22 @@ export interface SystemData {
   };
 }
 
-export default function SystemProfile({ configuration, data, overview }: {
-  configuration: boolean;
+export default function SystemProfile({ data, overview }: {
   data: SystemData | null;
   overview: Overview | null;
 }) {
+  const [configuration, setConfiguration] = useState(true);
   const metrics = data?.performance;
   const algorithms = data?.algorithms;
   return (
     <>
       <div className="page-heading">
-        <div><h1>{configuration ? "配置展示" : "系统性能"}</h1><p>{configuration ? "观澜自动编目的算法与当前运行参数" : "台站在线情况与最近一轮震相拾取"}</p></div>
+        <div><h1>系统信息</h1></div>
         {data && <span className="muted">更新于 {time(data.time)} UTC</span>}
+      </div>
+      <div className="system-information-tabs" role="group" aria-label="系统信息视图">
+        <button aria-pressed={configuration} onClick={() => setConfiguration(true)}>配置信息</button>
+        <button aria-pressed={!configuration} onClick={() => setConfiguration(false)}>系统性能</button>
       </div>
       {!configuration && <>
         <div className="metrics">
@@ -53,15 +58,15 @@ export default function SystemProfile({ configuration, data, overview }: {
         </section>
       </>}
       {configuration && <div className="system-algorithms">
-        <section className="panel system-profile-detail"><Cpu size={20} /><h2>震相检测 · PNSN v3</h2><p>三分量滑窗批量识别震相，重叠区保留概率最高的候选。</p>
+        <section className="panel system-profile-detail"><Cpu size={20} /><h2>震相检测·PNSNv3·开发团队SeismicX</h2><p>训练自震典数据集，涵盖 11 年、500 万条人工标注数据。</p>
           <dl><dt>窗口 / 步长</dt><dd>{algorithms ? `${algorithms.picker.window_samples} / ${algorithms.picker.step_samples} 点` : "—"}</dd>
             <dt>批量窗口数</dt><dd>{algorithms?.picker.batch_size ?? "—"}</dd><dt>拾取采样方式</dt><dd>{algorithms ? algorithms.picker.sampling_mode === "native" ? "原始采样率" : `重采样至 ${algorithms.picker.sample_rate_hz} Hz` : "—"}</dd></dl>
         </section>
-        <section className="panel system-profile-detail"><GitMerge size={20} /><h2>多台站关联 · Python REAL</h2><p>结合震相到时与区域走时约束，搜索满足多台站观测的事件候选。</p>
+        <section className="panel system-profile-detail"><GitMerge size={20} /><h2>多台关联·Python REAL</h2><p>修改优化自 REAL。</p>
           <dl><dt>关联事件窗</dt><dd>{algorithms?.association.window_seconds ?? "—"} 秒</dd><dt>最少关联震相</dt><dd>{algorithms?.association.min_phases ?? "—"}</dd></dl>
         </section>
-        <section className="panel system-profile-detail"><LocateFixed size={20} /><h2>震源定位 · {algorithms?.location.name ?? "—"}</h2><p>计算发震时间、位置和深度。Bayes Location 支持经纬度与投影公里坐标的独立走时模型。</p>
-          <dl><dt>当前坐标</dt><dd>{algorithms ? algorithms.location.coordinate_mode === "projected" ? "投影公里坐标" : "经纬度" : "—"}</dd></dl>
+        <section className="panel system-profile-detail"><LocateFixed size={20} /><h2>贝叶斯定位·SeismicX Location·开发团队SeismicX</h2><p>面向 NPU 和 GPU 的定位算法，估计震源位置、发震时刻及其不确定性。</p>
+          <dl><dt>当前引擎</dt><dd>{algorithms?.location.name ?? "—"}</dd><dt>当前坐标</dt><dd>{algorithms ? algorithms.location.coordinate_mode === "projected" ? "投影公里坐标" : "经纬度" : "—"}</dd></dl>
         </section>
         <section className="panel system-profile-detail"><Waves size={20} /><h2>震级计算 · SeismicX ML / DD1</h2><p>使用台站仪器响应、震中距和区域修正曲线计算地方震级。</p>
           <dl><dt>定位后自动计算</dt><dd>{algorithms ? algorithms.magnitude.automatic ? "已启用" : "已关闭" : "—"}</dd></dl>

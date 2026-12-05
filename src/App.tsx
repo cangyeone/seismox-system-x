@@ -39,7 +39,6 @@ import {
   Signal,
   Cpu,
   Gauge,
-  SlidersHorizontal,
 } from "lucide-react";
 import type { Quake, Station, Overview, Job } from "./platform/types";
 import { api, ApiError, post, patch, time, value, download } from "./platform/api";
@@ -60,8 +59,7 @@ const navigation = [
   { id: "review", label: "人工复核", icon: CheckSquare },
   { id: "history", label: "历史监测", icon: History },
   { id: "analysis", label: "智能解读", icon: ChartNoAxesCombined },
-  { id: "performance", label: "系统性能", icon: Gauge },
-  { id: "configuration", label: "配置展示", icon: SlidersHorizontal },
+  { id: "system", label: "系统信息", icon: Gauge },
   { id: "settings", label: "后台管理", icon: Database },
 ];
 const themeKey = "seismicx-color-theme";
@@ -152,7 +150,7 @@ export default function App() {
   const requestVersion = useRef(0);
   const reload = useCallback(async (signal = AbortSignal.timeout(12000)) => {
     const version = ++requestVersion.current;
-    if (["overview", "performance", "configuration"].includes(page)) {
+    if (page === "overview" || page === "system") {
       try {
         const data = await api<Dashboard>("/dashboard", { signal });
         if (signal.aborted || version !== requestVersion.current) return;
@@ -163,7 +161,7 @@ export default function App() {
           setEvents(data.events.items);
           setTotal(data.events.total);
         }
-        const relevant = data.delayed.filter((key) => page === "overview" ? key !== "profile" : key === "profile" || (page === "performance" && key === "overview"));
+        const relevant = data.delayed.filter((key) => page === "overview" ? key !== "profile" : key === "profile" || key === "overview");
         const oldest = relevant.map((key) => data.updated_at[key]).filter(Boolean).sort()[0];
         setDataError(relevant.length
           ? oldest ? `监测数据更新延迟 · 最近可用记录 ${time(oldest)} UTC` : "正在同步监测数据…"
@@ -557,7 +555,7 @@ export default function App() {
                   </>
                 )}
                 {page === "analysis" && <AnalysisPage />}
-                {(page === "performance" || page === "configuration") && <SystemProfile configuration={page === "configuration"} data={profile} overview={overview} />}
+                {page === "system" && <SystemProfile data={profile} overview={overview} />}
                 {page === "settings" && <SettingsPage jobs={jobs} />}
               </>
             )}

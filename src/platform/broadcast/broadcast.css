@@ -2716,3 +2716,43 @@ body.broadcast-immersive #root > .app-shell {
   font-size: 13px;
   line-height: 1.65;
 }
+
+/* These surfaces also have translucent gradients in dark mode. Use a readable
+   light surface wherever text or controls sit over the satellite imagery. */
+:root[data-theme="light"] .broadcast-stage .broadcast-card,
+:root[data-theme="light"] .broadcast-stage .floating-card,
+:root[data-theme="light"] .broadcast-stage .broadcast-settings {
+  background: #f2f8fb;
+  color: #163344;
+  border-color: #a9c4cf;
+}
+:root[data-theme="light"] .broadcast-stage .broadcast-context {
+  background: #e3eef4;
+}
+:root[data-theme="light"] .broadcast-stage .broadcast-context-block {
+  background: #f2f8fbf2;
+  text-shadow: none;
+  border-radius: 5px;
+  padding: 8px 10px;
+}
+:root[data-theme="light"] .broadcast-stage :is(.broadcast-control-buttons, .broadcast-compact-tabs, .broadcast-settings, .broadcast-empty) button {
+  background: #f6fafc;
+  color: #163344;
+  border-color: #a9c4cf;
+}
+:root[data-theme="light"] .broadcast-stage :is(.broadcast-control-buttons, .broadcast-compact-tabs, .broadcast-settings) button:hover,
+:root[data-theme="light"] .broadcast-stage :is(.broadcast-control-buttons, .broadcast-compact-tabs, .broadcast-settings) button[aria-pressed="true"] {
+  background: #d9eee9;
+  color: #075c55;
+  border-color: #53998f;
+}
+:root[data-theme="light"] .broadcast-stage .literature-paper a {
+  color: #075c55;
+  text-decoration-color: #67958f;
+}
+:root[data-theme="light"] .broadcast-stage :is(.literature-paper small, .literature-message) {
+  color: #395565;
+}
+:root[data-theme="light"] .broadcast-stage .literature-paper + .literature-paper {
+  border-top-color: #b8cdd6;
+}

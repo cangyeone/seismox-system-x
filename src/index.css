@@ -2563,3 +2563,15 @@ summary {
   .assistant-body.activity-report-layout { grid-template-columns: minmax(0, 1fr); }
   .analysis-references { grid-row: 2; max-height: 280px; }
 }
+
+.system-information-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.system-information-tabs button[aria-pressed="true"] {
+  color: var(--teal);
+  background: var(--surface-active);
+  border-color: var(--teal);
+}
