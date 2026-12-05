@@ -146,4 +146,14 @@ export interface Analysis {
   provider?: "local" | "cloud" | "activity";
   total_budget?: number;
   truncated?: boolean;
+  references?: {
+    literature: AnalysisReference[];
+    web: AnalysisReference[];
+  };
+}
+export interface AnalysisReference {
+  label: string;
+  title: string;
+  authors?: string | null;
+  url: string;
 }

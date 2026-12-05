@@ -297,6 +297,8 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
         assert "四川龙门山断裂研究" not in narrative
         assert "四川西部龙门山断裂带是青藏高原东缘重要构造边界" not in report["text"]
         assert "四川龙门山断裂研究" in references and "试验作者甲、试验作者乙" in references
+        assert report["references"]["literature"][0]["title"] == "四川龙门山断裂研究"
+        assert any(link["title"] == "四川龙门山区域构造" for link in report["references"]["web"])
         assert "/summary?collection=archive" in report["text"] and "智利地震" not in report["text"]
         assert sum(day["count"] for day in report["statistics"]["daily"]) == report[
             "statistics"

@@ -7,7 +7,7 @@ import time
 import httpx
 from .config import settings
 from .db import STORAGE_ERRORS, connect, now
-from .deepseek import BROADCAST_MODEL, credential, is_broadcast_preset
+from .deepseek import BROADCAST_MODEL, is_broadcast_preset
 from .presentation_keys import fingerprint
 from .presentation_store import cached, save
 from .task_queue import DurableQueue
@@ -28,7 +28,7 @@ def model_profile():
         "provider": provider,
         "model": model,
         "endpoint": endpoint,
-        "search": "deepseek" if provider == "deepseek" or credential() else "public",
+        "search": "deepseek",
         "context": settings.llm_context_tokens,
         "output": settings.llm_output_tokens,
     }
@@ -39,7 +39,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v8:" + stamp + ":" + fingerprint(event)
+    return "brief-v9:" + stamp + ":" + fingerprint(event)
 
 
 class BriefService:
@@ -97,7 +97,6 @@ class BriefService:
 
     async def ai_worker(self):
         from .broadcast_context import (
-            research,
             messages_for,
             decode_brief,
             ground_science,
@@ -131,11 +130,8 @@ class BriefService:
                     key,
                     {"status": "building", "stage": "searching", "provider": provider},
                 )
-                research_event = (
-                    research_deepseek if profile["search"] == "deepseek" else research
-                )
                 materials, references = await asyncio.gather(
-                    research_event(event), literature.get(event)
+                    research_deepseek(event), literature.get(event)
                 )
                 papers = references["papers"][:2]
                 materials["literature_evidence"] = [
@@ -172,13 +168,12 @@ class BriefService:
                 prose = ground_science(
                     decode_brief(payload["choices"][0]["message"]["content"]), materials
                 )
-                if profile["search"] == "deepseek":
-                    if (
-                        not materials["web_evidence"].get("geology") and not papers
-                    ) or not geology_matches_region(
-                        prose["geology"], materials["geology_region"]
-                    ):
-                        prose["geology"] = ""
+                if (
+                    not materials.get("web_evidence", {}).get("geology") and not papers
+                ) or not geology_matches_region(
+                    prose["geology"], materials.get("geology_region")
+                ):
+                    prose["geology"] = ""
                 save(
                     key,
                     {

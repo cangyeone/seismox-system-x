@@ -2529,3 +2529,37 @@ summary {
 @media (max-width: 680px) {
   .system-algorithms { grid-template-columns: 1fr; }
 }
+
+.analysis-title-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.analysis-title-actions .analysis-run {
+  margin: 0;
+  min-height: 34px;
+  white-space: nowrap;
+}
+.analysis-references {
+  min-width: 0;
+  min-height: 0;
+  height: max-content;
+  max-height: 620px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.analysis-source-group h4 { margin: 0 0 10px; font-size: 13px; }
+.analysis-source-group + .analysis-source-group { margin-top: 18px; }
+.analysis-source-group ul { list-style: none; margin: 0; padding: 0; }
+.analysis-source-group li { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.analysis-source-group a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px; color: var(--teal); text-decoration: none; align-items: start; }
+.analysis-source-group a:hover { text-decoration: underline; }
+.analysis-source-number, .analysis-source-group small { color: var(--muted); }
+.analysis-source-group small { display: block; margin-top: 4px; }
+.analysis-custom-question { margin-top: 16px; }
+.analysis-custom-question textarea { min-height: 90px; margin-top: 7px; }
+@media (max-width: 740px) {
+  .assistant-body.activity-report-layout { grid-template-columns: minmax(0, 1fr); }
+  .analysis-references { grid-row: 2; max-height: 280px; }
+}

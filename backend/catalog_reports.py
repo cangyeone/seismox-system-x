@@ -38,7 +38,7 @@ def report_key(days, source):
         settings.activity_llm_output_tokens,
         settings.literature_base_url,
     ]
-    return "report-v5:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
+    return "report-v6:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
 
 
 class CatalogReports:

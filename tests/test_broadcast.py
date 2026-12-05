@@ -186,7 +186,7 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
             ]
         }, "test-local"
 
-    monkeypatch.setattr("backend.broadcast_context.research", research)
+    monkeypatch.setattr("backend.brief_search.research_deepseek", research)
     monkeypatch.setattr("backend.analysis.complete", complete)
     monkeypatch.setattr(
         "backend.event_waves.wave_bundle",
@@ -352,36 +352,29 @@ def test_science_topics_are_distinct_persistent_and_bounded(database):
 
 
 def test_science_citation_is_not_replaced_by_regional_web_result(database, monkeypatch):
-    from backend.broadcast_context import research, science_for
+    from backend.broadcast_context import science_for
+    from backend.brief_search import research_deepseek
+    from pydantic import SecretStr
 
     event = insert()
     expected_url = science_for(event)[2]
+    monkeypatch.setattr(settings, "deepseek_api_key", SecretStr("test-search-only"))
 
-    async def web_json(client, url, params=None):
-        if "usgs.gov" in url:
-            return {"features": []}
-        return {
-            "query": {
-                "pages": {
-                    "1": {
-                        "title": "Example island",
-                        "extract": "An island with mountainous geology.",
-                        "fullurl": "https://en.wikipedia.org/wiki/Example",
-                    }
-                }
-            }
-        }
+    async def lookup(client, event, kind, query, region):
+        if kind == "geology":
+            return [{
+                "title": "Regional tectonics",
+                "kind": "geology",
+                "url": "https://www.usgs.gov/test-regional",
+                "text": "Mapped regional faults",
+            }]
+        return []
 
-    monkeypatch.setattr("backend.broadcast_context.web_json", web_json)
-    context = asyncio.run(research(event))
-    science_source = next(
-        source for source in context["sources"] if source["kind"] == "science"
-    )
-    assert science_source["url"] == expected_url
-    assert any(
-        source["url"].startswith("https://en.wikipedia.org")
-        for source in context["sources"]
-    )
+    monkeypatch.setattr("backend.brief_search._lookup", lookup)
+    context = asyncio.run(research_deepseek(event))
+    assert context["search_provider"] == "deepseek"
+    assert next(source for source in context["sources"] if source["kind"] == "science")["url"] == expected_url
+    assert any(source["kind"] == "geology" for source in context["sources"])
 
 
 def test_broadcast_model_switch_separates_cache_and_skips_obsolete_queue(
@@ -433,7 +426,7 @@ def test_broadcast_model_switch_separates_cache_and_skips_obsolete_queue(
             ]
         }, "cloud-test"
 
-    monkeypatch.setattr("backend.broadcast_context.research", research)
+    monkeypatch.setattr("backend.brief_search.research_deepseek", research)
     monkeypatch.setattr("backend.analysis.complete", complete)
 
     async def run():

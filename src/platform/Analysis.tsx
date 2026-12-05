@@ -1,9 +1,9 @@
 import { useAdmin } from "./auth";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const MarkdownReport = lazy(() => import("./MarkdownReport"));
-import { Sparkles, BarChart3, ArrowRight } from "lucide-react";
+import { Sparkles, BarChart3, ExternalLink } from "lucide-react";
 import { api, temporaryFailure, value } from "./api";
-import type { Analysis as AnalysisResult } from "./types";
+import type { Analysis as AnalysisResult, AnalysisReference } from "./types";
 const defaultQuestion = "分析当前目录的质量、震级分布与地震活动性变化。";
 interface ReportStatus {
   status: string;
@@ -23,13 +23,24 @@ function wait(ms: number, signal: AbortSignal) {
     signal.addEventListener("abort", stop, { once: true });
   });
 }
+function ReferenceLinks({ title, items }: { title: string; items?: AnalysisReference[] }) {
+  return <section className="analysis-source-group">
+    <h4>{title}</h4>
+    {items?.length ? <ul>{items.map((item) => <li key={item.url}>
+      <a href={item.url} target="_blank" rel="noreferrer">
+        <span className="analysis-source-number">{item.label}</span>
+        <span>{item.title}</span><ExternalLink size={12} />
+      </a>
+      {item.authors && <small>{item.authors}</small>}
+    </li>)}</ul> : <p className="muted">暂无引用</p>}
+  </section>;
+}
 export default function AnalysisPage() {
   const admin = useAdmin();
   const [result, setResult] = useState<AnalysisResult | null>(null),
     [days, setDays] = useState(7),
     [source, setSource] = useState("all"),
     [question, setQuestion] = useState(defaultQuestion),
-    [provider, setProvider] = useState("activity"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -74,10 +85,7 @@ export default function AnalysisPage() {
     setError("");
     setProgress("正在提交智能解读报告任务…");
     try {
-      if (
-        admin &&
-        (provider !== "activity" || question !== defaultQuestion)
-      ) {
+      if (admin && question !== defaultQuestion) {
         setProgress(
           "模型正在生成报告…",
         );
@@ -88,7 +96,7 @@ export default function AnalysisPage() {
             source,
             question,
             use_llm: true,
-            provider,
+            provider: "activity",
           }),
           signal: controller.signal,
         });
@@ -136,9 +144,14 @@ export default function AnalysisPage() {
   const hasActivityReport = result?.mode === "llm" && result.provider === "activity";
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading analysis-page-header">
         <div>
-          <h1>智能解读</h1>
+          <div className="analysis-title-actions">
+            <h1>智能解读</h1>
+            <button className="primary analysis-run" disabled={busy} onClick={() => void run()}>
+              <Sparkles size={15} />{busy ? "分析中…" : "生成智能解读报告"}
+            </button>
+          </div>
           <p>结合目录统计和 DeepSeek 生成智能解读报告</p>
         </div>
         <select
@@ -244,14 +257,15 @@ export default function AnalysisPage() {
           <h3>
             <Sparkles size={18} /> 目录分析助手
           </h3>
-          <span className="muted">
-            仅传输统计摘要 · 总预算 &lt; 8000 tokens
-          </span>
+          <span className="muted">DeepSeek V4 Flash</span>
         </div>
-        <div className={`assistant-body${hasActivityReport ? " activity-report-layout" : ""}`}>
-          <div>
-            {admin ? (
-              <>
+        <div className="assistant-body activity-report-layout">
+          <aside className="analysis-references" aria-label="报告参考来源">
+            <ReferenceLinks title="参考文献" items={result?.references?.literature} />
+            <ReferenceLinks title="网页来源" items={result?.references?.web} />
+            {admin && (
+              <details className="analysis-custom-question">
+                <summary>自定义分析问题</summary>
                 <textarea
                   aria-label="分析问题"
                   value={question}
@@ -259,38 +273,9 @@ export default function AnalysisPage() {
                   maxLength={1000}
                   disabled={busy}
                 />
-                <div className="assistant-options">
-                  <select
-                    aria-label="分析模型来源"
-                    disabled={busy}
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
-                  >
-                    <option value="activity">DeepSeek V4 Flash</option>
-                    <option value="local">本地小模型</option>
-                    <option value="cloud">在线大模型</option>
-                  </select>
-                </div>
-              </>
-            ) : (
-              <p className="note">
-                按所选时间和目录来源生成图文报告。相同范围五分钟内复用报告。
-              </p>
+              </details>
             )}
-            <button
-              className="primary analysis-run"
-              disabled={busy}
-              onClick={() => void run()}
-            >
-              {busy ? "分析中…" : "生成智能解读报告"}
-              <ArrowRight size={15} />
-            </button>
-            {error && (
-              <p role="alert" className="error-text">
-                {error}
-              </p>
-            )}
-          </div>
+          </aside>
           <div
             className={`analysis-text${hasActivityReport ? " activity-report-content" : ""}`}
             aria-label="目录分析报告"
@@ -299,6 +284,7 @@ export default function AnalysisPage() {
             <span className="teal">
               {result?.mode === "llm" ? result.model : "统计分析"}
             </span>
+            {error && <p role="alert" className="error-text">{error}</p>}
             {progress && (
               <p role="status" className="analysis-progress">
                 {progress}

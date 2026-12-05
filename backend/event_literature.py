@@ -12,6 +12,8 @@ from .broadcast_context import clean
 from .brief_search import event_area
 from .config import settings
 
+CACHE_SECONDS = 3600
+
 CHINESE_REGION = re.compile(
     r"^(内蒙古|黑龙江|北京|天津|河北|山西|辽宁|吉林|上海|江苏|浙江|安徽|福建|江西|山东|"
     r"河南|湖北|湖南|广东|广西|海南|重庆|四川|贵州|云南|西藏|陕西|甘肃|青海|宁夏|新疆|台湾|香港|澳门)"
@@ -139,12 +141,16 @@ class EventLiterature:
             return entry[1]
         if key not in self.pending:
             if len(self.pending) >= 2:
+                if entry:
+                    return entry[1]
                 return {
                     "status": "deferred",
                     "message": "文献检索繁忙，稍后重试",
                     "papers": [],
                 }
             self.pending[key] = asyncio.create_task(self._search(key, origin, area))
+        if entry and entry[1]["status"] == "ready":
+            return entry[1]
         return await asyncio.shield(self.pending[key])
 
     async def close(self):
@@ -189,17 +195,20 @@ class EventLiterature:
                     "papers": papers,
                     "message": "" if papers else "暂未找到明确涉及该区域的文献",
                 }
-                ttl = 1800
         except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
-            result = {
-                "status": "unavailable",
-                "message": "知识库暂不可用",
-                "papers": [],
-            }
-            ttl = 30
+            previous = self.cache.get(key)
+            result = (
+                previous[1]
+                if previous and previous[1]["status"] == "ready"
+                else {
+                    "status": "unavailable",
+                    "message": "知识库暂不可用",
+                    "papers": [],
+                }
+            )
         finally:
             self.pending.pop(key, None)
-        self.cache[key] = (time.monotonic() + ttl, result)
+        self.cache[key] = (time.monotonic() + CACHE_SECONDS, result)
         self.cache.move_to_end(key)
         if len(self.cache) > 128:
             self.cache.popitem(last=False)

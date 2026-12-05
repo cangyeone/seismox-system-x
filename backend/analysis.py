@@ -252,6 +252,21 @@ async def analyze(data, literature_service=None, *, report=False):
         "usage": payload.get("usage"),
         "truncated": choice.get("finish_reason") == "length"
         or (payload.get("usage") or {}).get("completion_tokens", 0) >= actual_output,
+        "references": {
+            "literature": [
+                {
+                    "label": f"文献{index}",
+                    "title": paper["title"],
+                    "authors": paper.get("authors"),
+                    "url": paper["summary_url"],
+                }
+                for index, paper in enumerate((literature or {}).get("papers", []), 1)
+            ],
+            "web": [
+                {"label": source["ref"], "title": source["title"], "url": source["url"]}
+                for source in web or []
+            ],
+        },
     }
 
 

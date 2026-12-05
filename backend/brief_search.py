@@ -174,7 +174,7 @@ async def _lookup(client, event, kind, query, region):
 
 
 async def research_deepseek(event):
-    topic, science, official_url = science_for(event)
+    topic, science, official_url = await asyncio.to_thread(science_for, event)
     stamp = now()
     key = credential()
     evidence = {}
