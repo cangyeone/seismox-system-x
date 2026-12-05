@@ -18,6 +18,10 @@ CHINESE_REGION = re.compile(
     r"^(内蒙古|黑龙江|北京|天津|河北|山西|辽宁|吉林|上海|江苏|浙江|安徽|福建|江西|山东|"
     r"河南|湖北|湖南|广东|广西|海南|重庆|四川|贵州|云南|西藏|陕西|甘肃|青海|宁夏|新疆|台湾|香港|澳门)"
 )
+NON_ARTICLE_TITLE = re.compile(
+    r"(?:致读者|编者按|卷首语|征稿启事|期刊目录|期刊目次|table of contents|editorial foreword)",
+    re.I,
+)
 
 
 def _origin():
@@ -67,12 +71,31 @@ def _paper(origin, item, terms):
         return None
     docid = item.get("document_id")
     title = clean(item.get("title") or "", 220)
+    authors = clean(item.get("authors") or "", 160)
     if title == "题目未确认":
         filename = clean(item.get("filename") or "", 220)
         if not filename or re.search(r"(?:目录|目次|contents)\.[\w]+$", filename, re.I):
             return None
         title = filename
-    if not isinstance(docid, str) or not title or not docid:
+    title_names = re.split(r"[、,，;；\s]+", title)
+    author_names = re.split(r"\s*[、,，;；]\s*", authors)
+    compact_title = re.sub(r"[\W_]+", "", title.casefold())
+    compact_authors = re.sub(r"[\W_]+", "", authors.casefold())
+    if (
+        not isinstance(docid, str)
+        or not docid
+        or not compact_title
+        or compact_title == compact_authors
+        or NON_ARTICLE_TITLE.search(title)
+        or (
+            len(title_names) == len(author_names) >= 2
+            and all(re.fullmatch(r"[\u4e00-\u9fff]{2,4}", name) for name in title_names)
+            and all(
+                re.fullmatch(r"[A-Z]{2,} [A-Z][A-Za-z-]+", name)
+                for name in author_names
+            )
+        )
+    ):
         return None
     for match in item.get("matches") or []:
         if not isinstance(match, dict) or match.get("kind") != "text":
@@ -88,7 +111,6 @@ def _paper(origin, item, terms):
             continue
         start = max(0, at - 180)
         snippet = ("…" if start else "") + snippet[start : start + 620]
-        authors = clean(item.get("authors") or "", 160)
         journal = clean(item.get("journal") or "", 110)
         year = clean(item.get("year") or "", 8)
         suffix = "?collection=archive" if item.get("collection") == "archive" else ""

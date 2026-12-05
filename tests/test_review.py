@@ -249,6 +249,13 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
                     {"kind": "text", "page": 7, "snippet_markdown": "四川西部龙门山断裂带是青藏高原东缘重要构造边界。"},
                 ],
             }, {
+                "document_id": "byline", "title": "肖芳锋 侯贵廷 李江海",
+                "authors": "XIAO FangFeng、HOU GuiTing、LI JiangHai",
+                "matches": [{"kind": "text", "snippet_markdown": "四川龙门山地区地震与构造研究。"}],
+            }, {
+                "document_id": "editorial", "title": "2024地学第1期致读者.pdf",
+                "matches": [{"kind": "text", "snippet_markdown": "四川龙门山地区地震与构造研究。"}],
+            }, {
                 "document_id": "unrelated", "title": "智利地震",
                 "matches": [{"kind": "text", "page": 3, "snippet_markdown": "纳斯卡板块向南美洲俯冲。"}],
             }]})
@@ -264,7 +271,7 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
             json={
                 "model": "deepseek-flash",
                 "choices": [
-                    {"message": {"content": "## 区域地质构造分析\n\n四川龙门山是区域构造背景「文献1」。\n\n## 地震事件分析\n\n目录为收录样本。"}}
+                    {"message": {"content": "## 区域地质构造分析\n\n四川龙门山是区域构造背景（文献1、网页1）。\n\n## 地震事件分析\n\n目录为收录样本。"}}
                 ],
             },
         )
@@ -294,10 +301,12 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
             assert f"## {number}. {title}" in report["text"]
         narrative, references = report["text"].split("## 参考文献", 1)
         assert "四川龙门山是区域构造背景[文献1]" in narrative
+        assert "、[网页1]" in narrative
         assert "四川龙门山断裂研究" not in narrative
         assert "四川西部龙门山断裂带是青藏高原东缘重要构造边界" not in report["text"]
         assert "四川龙门山断裂研究" in references and "试验作者甲、试验作者乙" in references
         assert report["references"]["literature"][0]["title"] == "四川龙门山断裂研究"
+        assert len(report["references"]["literature"]) == 1
         assert any(link["title"] == "四川龙门山区域构造" for link in report["references"]["web"])
         assert "/summary?collection=archive" in report["text"] and "智利地震" not in report["text"]
         assert sum(day["count"] for day in report["statistics"]["daily"]) == report[

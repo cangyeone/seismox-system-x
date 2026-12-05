@@ -1,7 +1,6 @@
 """A failed encrypted write must not authorize source retention cleanup."""
 
 import json
-from types import SimpleNamespace
 import subprocess
 import pytest
 from deploy.infra import offsite
@@ -20,12 +19,17 @@ def test_incremental_wal_failure_does_not_send_receipt_or_repull_waveforms(
     def command(args, **kwargs):
         args = list(map(str, args))
         calls.append(args)
-        if args[0] == "/usr/bin/ssh":
-            return SimpleNamespace(stdout="20261004T114406Z\n")
         if "backup" in args:
             raise subprocess.CalledProcessError(1, args)
-        return SimpleNamespace(stdout="")
+        return subprocess.CompletedProcess(args, 0, stdout="")
 
+    def transfer_while_healthy(args, probe, **kwargs):
+        probe()
+        return command(args, **kwargs)
+
+    monkeypatch.setattr(offsite, "full_window", lambda **kwargs: False)
+    monkeypatch.setattr(offsite.subprocess, "run", command)
+    monkeypatch.setattr(offsite, "guarded_run", transfer_while_healthy)
     monkeypatch.setattr(offsite, "run", command)
     with pytest.raises(subprocess.CalledProcessError):
         offsite.synchronize(tmp_path)
@@ -50,7 +54,7 @@ def test_ssh_failure_preserves_last_success_without_reporting_success(tmp_path, 
     def unavailable(args, **kwargs):
         raise subprocess.CalledProcessError(255, ["ssh", "private-command"])
 
-    monkeypatch.setattr(offsite, "run", unavailable)
+    monkeypatch.setattr(offsite.subprocess, "run", unavailable)
     with pytest.raises(subprocess.CalledProcessError):
         offsite.synchronize(tmp_path)
     status = json.loads((tmp_path / "status.json").read_text())
