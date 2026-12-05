@@ -1306,6 +1306,11 @@
       "StoragePolicy": {
         "additionalProperties": false,
         "properties": {
+          "backup_enabled": {
+            "default": false,
+            "title": "Backup Enabled",
+            "type": "boolean"
+          },
           "external_enabled": {
             "default": false,
             "title": "External Enabled",
@@ -8745,6 +8750,104 @@
         "x-access": "admin",
         "x-module": "review",
         "x-retry": "read-before-retry"
+      }
+    },
+    "/api/system/profile": {
+      "get": {
+        "description": "公开算法与性能摘要，包含拾取窗口、关联、定位模式与最近测得的处理指标。配置写入仍需管理员。",
+        "operationId": "system_profile_api_system_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要身份校验",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或同源/CSRF 校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或重复冲突；读取后人工合并",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "容量限制，遵守 Retry-After",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "内部异常，使用 X-Request-ID 排查",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "模块或存储暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "System Profile",
+        "tags": [
+          "api"
+        ],
+        "x-access": "public",
+        "x-module": "api",
+        "x-retry": "bounded-backoff"
       }
     },
     "/api/waveforms/{sid}": {

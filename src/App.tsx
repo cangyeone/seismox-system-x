@@ -38,10 +38,12 @@ import {
   X,
   Signal,
   Cpu,
+  Gauge,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { Quake, Station, Overview, Job } from "./platform/types";
 import { api, ApiError, post, patch, time, value, download } from "./platform/api";
-import { Badge, Empty } from "./platform/ui";
+import { Badge, Empty, Modal } from "./platform/ui";
 import WorldMap from "./platform/Map";
 import { CatalogTable } from "./platform/Catalog";
 import { EventForm, StationForm, DetectionForm } from "./platform/Forms";
@@ -49,6 +51,7 @@ import EventDetail from "./platform/EventDetail";
 import AnalysisPage from "./platform/Analysis";
 import LiveStation from "./platform/LiveStation";
 import SettingsPage, { Jobs } from "./platform/Settings";
+import SystemProfile, { type SystemData } from "./platform/SystemProfile";
 const navigation = [
   { id: "overview", label: "监测总览", icon: Activity },
   { id: "stations", label: "台站分布", icon: Radio },
@@ -57,6 +60,8 @@ const navigation = [
   { id: "review", label: "人工复核", icon: CheckSquare },
   { id: "history", label: "历史监测", icon: History },
   { id: "analysis", label: "智能解读", icon: ChartNoAxesCombined },
+  { id: "performance", label: "系统性能", icon: Gauge },
+  { id: "configuration", label: "配置展示", icon: SlidersHorizontal },
   { id: "settings", label: "后台管理", icon: Database },
 ];
 const themeKey = "seismicx-color-theme";
@@ -64,6 +69,7 @@ type Dashboard = {
   overview?: Overview;
   stations?: Station[];
   events?: { items: Quake[]; total: number };
+  profile?: SystemData;
   updated_at: Record<string, string>;
   delayed: string[];
 };
@@ -125,8 +131,10 @@ export default function App() {
     [events, setEvents] = useState<Quake[]>([]),
     [stations, setStations] = useState<Station[]>([]),
     [overview, setOverview] = useState<Overview | null>(null),
+    [profile, setProfile] = useState<SystemData | null>(null),
     [jobs, setJobs] = useState<Job[]>([]),
     [selected, setSelected] = useState<string | null>(null),
+    [reviewFocus, setReviewFocus] = useState<string | null>(null),
     [error, setError] = useState(""),
     [dataError, setDataError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -144,18 +152,20 @@ export default function App() {
   const requestVersion = useRef(0);
   const reload = useCallback(async (signal = AbortSignal.timeout(12000)) => {
     const version = ++requestVersion.current;
-    if (page === "overview") {
+    if (["overview", "performance", "configuration"].includes(page)) {
       try {
         const data = await api<Dashboard>("/dashboard", { signal });
         if (signal.aborted || version !== requestVersion.current) return;
         if (data.overview) setOverview(data.overview);
-        if (data.stations) setStations(data.stations);
-        if (data.events) {
+        if (data.profile) setProfile(data.profile);
+        if (page === "overview" && data.stations) setStations(data.stations);
+        if (page === "overview" && data.events) {
           setEvents(data.events.items);
           setTotal(data.events.total);
         }
-        const oldest = data.delayed.map((key) => data.updated_at[key]).filter(Boolean).sort()[0];
-        setDataError(data.delayed.length
+        const relevant = data.delayed.filter((key) => page === "overview" ? key !== "profile" : key === "profile" || (page === "performance" && key === "overview"));
+        const oldest = relevant.map((key) => data.updated_at[key]).filter(Boolean).sort()[0];
+        setDataError(relevant.length
           ? oldest ? `监测数据更新延迟 · 最近可用记录 ${time(oldest)} UTC` : "正在同步监测数据…"
           : "");
         return;
@@ -166,10 +176,17 @@ export default function App() {
           }
           return;
         }
+        if (page !== "overview") {
+          const [metrics, status] = await Promise.allSettled([api<SystemData>("/system/profile", { signal }), api<Overview>("/overview", { signal })]);
+          if (signal.aborted || version !== requestVersion.current) return;
+          if (metrics.status === "fulfilled") setProfile(metrics.value);
+          if (status.status === "fulfilled") setOverview(status.value);
+          return;
+        }
       }
     }
     const [e, s, o, j] = await Promise.allSettled([
-      (page === "overview" || page === "catalog" || (admin && ["review", "history"].includes(page))) ? api<{ items: Quake[]; total: number }>(
+      (["overview", "catalog", "review"].includes(page) || (admin && page === "history")) ? api<{ items: Quake[]; total: number }>(
         `/events?limit=200&offset=${offset}&q=${encodeURIComponent(query)}&source=${source}&status=${page === "review" ? "candidate" : status}&monitored=${page === "history"}&quality=${qualityFilter}&event_type=${eventType}`,
         { signal },
       ) : Promise.resolve(null),
@@ -225,6 +242,7 @@ export default function App() {
   };
   const onSelect = (e: Quake) => {
     setSelected(e.id);
+    setReviewFocus(null);
     setNotice("");
   };
   const sync = async () => {
@@ -279,7 +297,7 @@ export default function App() {
           <nav className="workbench-navigation" aria-label="主导航">
             {navigation
               .filter(
-                (n) => admin || !["edge", "review", "history"].includes(n.id),
+                (n) => admin || !["edge", "history"].includes(n.id),
               )
               .map(({ id, label, icon: Icon }) => (
                 <button
@@ -350,7 +368,7 @@ export default function App() {
               </div>
             )}
             {!admin &&
-            ["settings", "edge", "review", "history"].includes(page) ? (
+            ["settings", "edge", "history"].includes(page) ? (
               <Access
                 onReady={(s) => {
                   setSession(s);
@@ -365,6 +383,8 @@ export default function App() {
                 id={selected}
                 onBack={() => setSelected(null)}
                 onChange={reload}
+                onRequestReview={() => setModal("review-login")}
+                focusReview={reviewFocus === selected}
               />
             ) : (
               <>
@@ -537,6 +557,7 @@ export default function App() {
                   </>
                 )}
                 {page === "analysis" && <AnalysisPage />}
+                {(page === "performance" || page === "configuration") && <SystemProfile configuration={page === "configuration"} data={profile} overview={overview} />}
                 {page === "settings" && <SettingsPage jobs={jobs} />}
               </>
             )}
@@ -589,6 +610,15 @@ export default function App() {
             station={liveStation}
             onClose={() => setLiveStation(null)}
           />
+        )}
+        {modal === "review-login" && selected && (
+          <Modal title="提交人工确认" onClose={() => setModal("")}>
+            <Access review onBack={() => setModal("")} onReady={(s) => {
+              setSession(s);
+              setReviewFocus(selected);
+              setModal("");
+            }} />
+          </Modal>
         )}
         {admin && modal === "event" && (
           <EventForm onClose={() => setModal("")} onSaved={reload} />

@@ -71,8 +71,8 @@ const sections = [
   ],
   [
     "storage",
-    "循环存储与外部归档",
-    "本地按期限或容量先到的限制清理最旧波形。外部归档不限期限，换盘挂载到相同路径后自动继续。正在写入、待处理的波形及独立保存的事件证据不会被循环清理。",
+    "循环存储、外部归档与备份",
+    "启用独立备份后，全量备份在北京时间 02:00–05:00 运行，检测到采集或编目延迟时自动暂停。本地波形按期限或容量循环保存。",
     "StoragePolicy",
   ],
   [
@@ -139,6 +139,7 @@ const labels: Record<string, string> = {
   pre_filt_f4: "响应预滤波 f4 / Hz",
   response_water_level: "响应反卷积水位 / dB",
   local_retention_hours: "本地保留期限 / 小时（0 = 不限期限）",
+  backup_enabled: "启用独立备份",
   local_max_gb: "本地波形最大容量 / GiB（0 = 不限容量）",
   local_reserve_gb: "本地最小剩余空间 / GiB",
   local_warning_gb: "本地空间告警阈值 / GiB",

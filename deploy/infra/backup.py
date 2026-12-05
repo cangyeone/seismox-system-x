@@ -51,7 +51,18 @@ def pg_env(root):
     }
 
 
+def require_enabled(root):
+    try:
+        saved = json.loads((root / "runtime/storage-policy.json").read_text())
+        enabled = saved["policy"].get("backup_enabled") is True
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        enabled = False
+    if not enabled:
+        raise BackupDeferred("disabled_by_admin")
+
+
 def probe(root):
+    require_enabled(root)
     try:
         with urlopen("http://127.0.0.1:5012/api/ready", timeout=2) as response:
             if json.load(response).get("status") != "ready":
@@ -98,6 +109,7 @@ def inventory(root):
 
 
 def prepare(root):
+    require_enabled(root)
     if not full_window(minimum_minutes=15):
         raise BackupDeferred("outside_full_backup_window")
     probe(root)
@@ -332,7 +344,9 @@ def receive(root, snapshot):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("action", choices=["prepare", "receipt", "probe", "inventory"])
+    parser.add_argument(
+        "action", choices=["prepare", "receipt", "probe", "inventory", "enabled"]
+    )
     parser.add_argument("--snapshot")
     args = parser.parse_args()
     root = args.root.resolve()
@@ -344,6 +358,9 @@ if __name__ == "__main__":
             print("ready")
         elif args.action == "inventory":
             print(json.dumps(inventory(root)))
+        elif args.action == "enabled":
+            require_enabled(root)
+            print("enabled")
         else:
             receive(root, args.snapshot)
     except (BackupDeferred, BlockingIOError) as error:

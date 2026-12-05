@@ -2507,3 +2507,25 @@ summary {
   text-decoration: none;
 }
 .home-brief-sources a:hover { text-decoration: underline; }
+
+.system-algorithms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.system-profile-detail {
+  min-width: 0;
+  padding: 20px;
+}
+.system-profile-detail > svg { color: var(--teal); }
+.system-profile-detail h2 { margin: 6px 0 10px; font-size: 16px; }
+.system-profile-detail p { color: var(--text-secondary); line-height: 1.65; }
+.system-profile-detail dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; }
+.system-profile-detail dt { color: var(--muted); }
+.system-profile-detail dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.modal .admin-access { min-height: auto; padding: 0; }
+.modal .admin-access .access-panel { width: 100%; border: 0; box-shadow: none; }
+#review-confirmation { scroll-margin-top: 85px; }
+@media (max-width: 680px) {
+  .system-algorithms { grid-template-columns: 1fr; }
+}

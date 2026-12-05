@@ -21,6 +21,7 @@ DESCRIPTIONS = {
     "diagnostics": "最近脱敏诊断：entries,scope,notice；最多 200 条，含 request_id、模块、HTTP 状态、耗时或守护恢复记录。轮转日志不替代科学修改审计。",
     "overview": "公开概览：platform_name,stations,enabled,online,events_24h,candidates,latency_s,sources,collector,worker,edge,time。",
     "dashboard": "显示网关持有的最近公开监测数据。overview、stations、events 各自刷新。updated_at 按字段记录最近成功时间，delayed 列出当前延迟或未加载的字段。",
+    "system_profile": "公开算法与性能摘要，包含拾取窗口、关联、定位模式与最近测得的处理指标。配置写入仍需管理员。",
     "broadcast_feed": "实时演播列表：events,notices,cursor,sources；after 使用上次 cursor 增量读取通知；事件列表每次刷新。",
     "broadcast_brief": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。",
     "event_literature": "按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。",

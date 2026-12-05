@@ -31,6 +31,7 @@ class StoragePolicy(BaseModel):
     external_reserve_gb: float = Field(5, ge=1, le=100000)
     external_warning_gb: float = Field(10, ge=1, le=100000)
     external_full_mode: Literal["ring", "pause"] = "ring"
+    backup_enabled: bool = False
 
     @model_validator(mode="after")
     def coherent(self):

@@ -16,6 +16,7 @@ def access_for(path, method):
         in {
             "/api/health",
             "/api/dashboard",
+            "/api/system/profile",
             "/api/ready",
             "/api/overview",
             "/api/stations",

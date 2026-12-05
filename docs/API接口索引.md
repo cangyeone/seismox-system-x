@@ -461,6 +461,13 @@ SSE：每 5 秒 event: status，data 为 overview JSON。断线指数退避重�
 提交外部目录/台站同步任务，202 返回 {id,status:queued}。
 
 
+## GET `/api/system/profile`
+
+模块 `api` · 权限 `public` · 操作 `system_profile_api_system_profile_get`
+
+公开算法与性能摘要，包含拾取窗口、关联、定位模式与最近测得的处理指标。配置写入仍需管理员。
+
+
 ## GET `/api/waveforms/{sid}`
 
 模块 `waveforms` · 权限 `public` · 操作 `waveform_api_waveforms__sid__get`

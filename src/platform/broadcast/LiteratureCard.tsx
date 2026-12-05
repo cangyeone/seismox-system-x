@@ -5,7 +5,6 @@ import type { Quake } from "../types";
 
 interface LiteratureResult {
   status: string;
-  area?: string;
   message: string;
   papers: {
     id: string;
@@ -36,7 +35,6 @@ export default function LiteratureCard({ event }: { event: Quake }) {
       <div className="broadcast-card-title">
         <LibraryBig size={16} />
         <h3>知识库检索</h3>
-        {result?.area && <span className="literature-area" title={result.area}>{result.area}</span>}
       </div>
       {(!result || result.status !== "ready") && (
         <div className="literature-message" role="status">

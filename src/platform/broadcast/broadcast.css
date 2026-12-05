@@ -2513,14 +2513,6 @@ body.broadcast-immersive #root > .app-shell {
   border-radius: 9px;
   color: var(--broadcast-light-ink, #c5dce8);
 }
-.literature-area {
-  font-size: 10px;
-  color: var(--broadcast-light-ink, #9bbaca);
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .literature-paper {
   font-size: 12px;
   line-height: 1.55;
@@ -2531,13 +2523,7 @@ body.broadcast-immersive #root > .app-shell {
 .literature-paper h4 { margin: 0 0 4px; font-size: 12px; }
 .literature-paper a { color: #a1ffe6; text-decoration: none; }
 .literature-paper a:hover { text-decoration: underline; }
-.literature-paper p { margin: 6px 0; }
 .literature-paper small, .literature-message { color: #9bbaca; }
-.literature-paper blockquote {
-  margin: 0;
-  padding-left: 8px;
-  border-left: 2px solid var(--broadcast-light-rule, #41687a);
-}
 .literature-message { font-size: 12px; }
 .literature-message button { margin-left: 8px; }
 .broadcast-list-status {

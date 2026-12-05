@@ -1,4 +1,5 @@
 """Statistical and model analysis HTTP contracts."""
+import asyncio
 
 from ..db import STORAGE_ERRORS
 from fastapi import APIRouter, HTTPException, Request
@@ -15,7 +16,7 @@ async def analysis(data: AnalysisInput, request: Request):
     from ..analysis import analyze
     from ..runtime_settings import refresh
 
-    refresh()
+    await asyncio.to_thread(refresh)
 
     try:
         return await analyze(data)
@@ -29,7 +30,7 @@ async def analysis(data: AnalysisInput, request: Request):
 
 @router.get("/api/analysis/report")
 @router.post("/api/analysis/report")
-async def catalog_report(request: Request, days: int = 7, source: str = "all"):
+def catalog_report(request: Request, days: int = 7, source: str = "all"):
     from ..catalog_reports import REPORT_DAYS, REPORT_SOURCES
 
     if days not in REPORT_DAYS or source not in REPORT_SOURCES:

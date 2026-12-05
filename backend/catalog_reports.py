@@ -38,7 +38,7 @@ def report_key(days, source):
         settings.activity_llm_output_tokens,
         settings.literature_base_url,
     ]
-    return "report-v4:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
+    return "report-v5:" + hashlib.sha256(json.dumps(profile).encode()).hexdigest()
 
 
 class CatalogReports:
@@ -56,6 +56,13 @@ class CatalogReports:
             self.worker.cancel()
             await asyncio.gather(self.worker, return_exceptions=True)
         await self.literature.close()
+
+    async def persist(self, operation, *args):
+        while True:
+            try:
+                return await asyncio.to_thread(operation, *args)
+            except STORAGE_ERRORS:
+                await asyncio.sleep(2)
 
     def get(self, days, source, prepare=False):
         if days not in REPORT_DAYS or source not in REPORT_SOURCES:
@@ -87,12 +94,13 @@ class CatalogReports:
                 await asyncio.sleep(2)
                 continue
             try:
-                if report_key(days, source) != key:
+                if await asyncio.to_thread(report_key, days, source) != key:
                     continue
                 provider = report_provider()
                 label = "DeepSeek" if provider == "activity" else "本地模型"
                 await asyncio.sleep(max(0, 30 - (time.monotonic() - self.last_start)))
-                save(
+                await self.persist(
+                    save,
                     key,
                     {
                         "status": "building",
@@ -111,7 +119,8 @@ class CatalogReports:
                     self.literature,
                     report=True,
                 )
-                save(
+                await self.persist(
+                    save,
                     key,
                     {
                         "status": "ready",
@@ -121,13 +130,16 @@ class CatalogReports:
                     },
                 )
             except asyncio.CancelledError:
-                self.queue.release()
+                await asyncio.to_thread(self.queue.release)
                 raise
+            except STORAGE_ERRORS:
+                await self.persist(self.queue.release)
             except Exception as exc:
                 logging.getLogger(__name__).warning(
                     "Catalog report generation failed: %s", type(exc).__name__
                 )
-                save(
+                await self.persist(
+                    save,
                     key,
                     {
                         "status": "failed",
@@ -136,4 +148,4 @@ class CatalogReports:
                     },
                 )
             finally:
-                self.queue.task_done()
+                await self.persist(self.queue.task_done)

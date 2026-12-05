@@ -87,19 +87,6 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / "backup.lock").open("a") as lock, record_failure(root):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        key = root / "restic-password"
-        if not key.exists():
-            fd = os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, "w") as f:
-                f.write(secrets.token_urlsafe(48))
-        restic = str(root / "bin/restic")
-        env = {
-            **os.environ,
-            "RESTIC_REPOSITORY": str(root / "repository"),
-            "RESTIC_PASSWORD_FILE": str(key),
-        }
-        if not (root / "repository/config").exists():
-            run([restic, "init"], env=env)
         ssh = ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host]
         remote_path = shlex.quote(remote)
         remote_program = (
@@ -125,6 +112,20 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             except subprocess.SubprocessError as error:
                 raise BackupDeferred("source_health_check_failed") from error
 
+        remote_backup("enabled")
+        key = root / "restic-password"
+        if not key.exists():
+            fd = os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(secrets.token_urlsafe(48))
+        restic = str(root / "bin/restic")
+        env = {
+            **os.environ,
+            "RESTIC_REPOSITORY": str(root / "repository"),
+            "RESTIC_PASSWORD_FILE": str(key),
+        }
+        if not (root / "repository/config").exists():
+            run([restic, "init"], env=env)
         stage = root / "staging"
         stage.mkdir(mode=0o700, exist_ok=True)
         checkpoint = root / "full-status.json"
@@ -195,6 +196,7 @@ def synchronize(root, host="mini", remote="/Users/yuziye/SeismicX"):
             manifest_path.write_text(json.dumps(manifest))
             if not (stage / "wal" / manifest["wal_required"]).is_file():
                 raise RuntimeError("Backup recovery WAL is missing")
+        remote_backup("enabled")
         run(
             [
                 restic,

@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
+import json
 import sys
 
 import httpx
@@ -8,6 +9,7 @@ import pytest
 from backend.dashboard import Dashboard
 from backend.broadcast_context import card_prose
 from deploy.infra.backup_window import BackupDeferred, full_window, guarded_run
+from deploy.infra.backup import require_enabled
 
 
 def test_dashboard_retains_last_public_data_when_catalog_stalls():
@@ -61,3 +63,16 @@ def test_full_backup_uses_shanghai_time_and_stops_when_live_probe_is_slow():
 def test_card_drops_caution_sentence_and_keeps_geology():
     source = "龙门山位于青藏高原东缘。确认发震断层须结合震源机制等证据，现有资料不足，不能认定发震断层。"
     assert card_prose(source) == "龙门山位于青藏高原东缘。"
+
+
+def test_backup_requires_an_explicit_admin_setting(tmp_path):
+    with pytest.raises(BackupDeferred, match="disabled_by_admin"):
+        require_enabled(tmp_path)
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    policy = runtime / "storage-policy.json"
+    policy.write_text(json.dumps({"policy": {"backup_enabled": True}}))
+    require_enabled(tmp_path)
+    policy.write_text(json.dumps({"policy": {"backup_enabled": False}}))
+    with pytest.raises(BackupDeferred, match="disabled_by_admin"):
+        require_enabled(tmp_path)

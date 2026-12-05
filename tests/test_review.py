@@ -245,7 +245,7 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
             assert "四川" in json.loads(request.content)["query"]
             return httpx.Response(200, json={"data": [{
                 "document_id": "local-paper", "collection": "archive", "title": "四川龙门山断裂研究",
-                "journal": "地震学报", "year": "2024", "matches": [
+                "authors": "试验作者甲、试验作者乙", "journal": "地震学报", "year": "2024", "matches": [
                     {"kind": "text", "page": 7, "snippet_markdown": "四川西部龙门山断裂带是青藏高原东缘重要构造边界。"},
                 ],
             }, {
@@ -292,8 +292,11 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
             assert f"```seismicx-chart\n{kind}\n```" in report["text"]
         for number, title in enumerate(analysis.REPORT_SECTIONS, 1):
             assert f"## {number}. {title}" in report["text"]
-        assert "## 知识库文献" in report["text"]
-        assert "四川龙门山断裂研究" in report["text"] and "第 7 页" in report["text"]
+        narrative, references = report["text"].split("## 参考文献", 1)
+        assert "四川龙门山是区域构造背景[文献1]" in narrative
+        assert "四川龙门山断裂研究" not in narrative
+        assert "四川西部龙门山断裂带是青藏高原东缘重要构造边界" not in report["text"]
+        assert "四川龙门山断裂研究" in references and "试验作者甲、试验作者乙" in references
         assert "/summary?collection=archive" in report["text"] and "智利地震" not in report["text"]
         assert sum(day["count"] for day in report["statistics"]["daily"]) == report[
             "statistics"

@@ -10,6 +10,7 @@ ROUTES = {
     "overview": "/api/overview",
     "stations": "/api/stations",
     "events": "/api/events?limit=200",
+    "profile": "/api/system/profile",
 }
 
 
@@ -38,10 +39,16 @@ class Dashboard:
             self.delayed.add(name)
 
     async def refresh(self):
+        rounds = 0
         while True:
             await asyncio.gather(
-                *(self.fetch(name, path) for name, path in ROUTES.items())
+                *(
+                    self.fetch(name, path)
+                    for name, path in ROUTES.items()
+                    if name != "profile" or rounds % 3 == 0
+                )
             )
+            rounds += 1
             await asyncio.sleep(6)
 
     def snapshot(self):

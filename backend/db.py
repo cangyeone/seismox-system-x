@@ -76,11 +76,7 @@ def init_db():
     if settings.database_url:
         from .postgres import initialize
 
-        initialize(schema)
-        if message_bus_enabled():
-            from .postgres import install_event_trigger
-
-            install_event_trigger()
+        initialize(schema, events=message_bus_enabled())
     else:
         with connect() as db:
             db.execute("PRAGMA journal_mode=WAL")

@@ -20,10 +20,14 @@ export default function EventDetail({
   id,
   onBack,
   onChange,
+  onRequestReview,
+  focusReview,
 }: {
   id: string;
   onBack: () => void;
   onChange: () => void;
+  onRequestReview: () => void;
+  focusReview: boolean;
 }) {
   const admin = useAdmin();
   const [event, setEvent] = useState<Quake | null>(null),
@@ -40,6 +44,10 @@ export default function EventDetail({
     setEvent(null);
     load();
   }, [id]);
+  const showConfirmation = () => document.getElementById("review-confirmation")?.scrollIntoView({ block: "start" });
+  useEffect(() => {
+    if (admin && focusReview && event) showConfirmation();
+  }, [admin, focusReview, event?.id]);
   if (!event)
     return (
       <>
@@ -64,6 +72,11 @@ export default function EventDetail({
           </p>
         </div>
         <Badge status={event.status} />
+        {event.status === "candidate" && (
+          <button className="primary" onClick={admin ? showConfirmation : onRequestReview}>
+            <Check size={15} /> 人工确认
+          </button>
+        )}
         {admin && (
           <button onClick={() => setDetect(true)}>
             <Play size={15} />
@@ -257,6 +270,7 @@ export default function EventDetail({
           {admin && (
             <>
               <form
+                id="review-confirmation"
                 key={event.version}
                 onSubmit={async (e) => {
                   e.preventDefault();

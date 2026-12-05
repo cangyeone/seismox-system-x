@@ -157,6 +157,47 @@ def diagnostics(limit: int = Query(100, ge=1, le=200)):
     return recent(limit)
 
 
+@router.get("/api/system/profile")
+def system_profile():
+    from ..runtime_settings import snapshot
+
+    config = snapshot()["config"]
+    picking, association, location = (
+        config[name] for name in ("picking", "association", "location")
+    )
+    edge = state("edge:" + settings.node_id if settings.stream_cluster_enabled else "edge") or {}
+    return {
+        "time": now(),
+        "algorithms": {
+            "picker": {
+                "name": "PNSN v3",
+                "window_samples": picking["window_samples"],
+                "step_samples": picking["step_samples"],
+                "batch_size": picking["batch_size"],
+                "sampling_mode": picking["sampling_mode"],
+                "sample_rate_hz": picking["sample_rate_hz"],
+            },
+            "association": {
+                "name": "Python REAL",
+                "window_seconds": association["event_window_s"],
+                "min_phases": association["min_total"],
+            },
+            "location": {
+                "name": "Bayes Location" if location["method"] == "bayes" else "走时网格定位",
+                "coordinate_mode": location["coordinate_mode"] if location["method"] == "bayes" else "geographic",
+            },
+            "magnitude": {"name": "SeismicX ML · DD1", "automatic": config["magnitude"]["auto_enabled"]},
+        },
+        "performance": {
+            **{key: edge.get(key) for key in (
+                "processed_stations", "windows", "backlog_windows", "picks", "cycle_seconds",
+                "input_lag_p95_seconds", "heartbeat",
+            )},
+            "active": settings.edge_enabled,
+        },
+    }
+
+
 @router.get("/api/broadcast/feed")
 def broadcast_feed(after: int | None = Query(None, ge=0)):
     from ..broadcast_feed_store import feed
