@@ -77,7 +77,7 @@ GET 可指数退避重试并设总期限。人工录入、标注、修改和科�
 
 **数值分析/模型报告**：`statistics` 含 `count,days,source,time_start,time_end,daily,magnitude_histogram,magnitude_types,reviewed,candidates,missing_magnitude,coverage_verified,caveats` 等；`mode=statistics|llm`，`text` 是 Markdown。LLM 结果另带 `model,provider,total_budget,input_token_upper_bound,max_output_tokens,usage,truncated`。固定报告 ready 结构是 `{status,generated_at,report:上述分析对象,retry_at}`，Markdown 位于 `report.text`。客户端需安全渲染 Markdown，禁止任意 HTML 执行。
 
-**事件解读**：ready 时为 `analysis,geology,science` 三段文本，带 `context` 来源、`science_generation`、模型和预算字段。来源缺失时不能凭模型生成断层结论；这类文字没有更新目录的权限。
+**事件解读**：ready 时返回 `analysis,geology,science`，带 `context.sources` 来源、`science_generation`、模型和预算字段。事件解读结合目录与 DeepSeek Web Search，区域地质和科普以相应网页资料为依据，资料不足时对应文本为空。知识库由智能解读报告调用。
 
 **科学任务**：提交返回 `{id,status:"queued"}`；`GET /api/jobs` 返回最近 50 个任务，状态 `queued/running/completed/failed`，`payload/result` 为 JSON 字符串。`completed` 后读取关联目录确认科学结果，不能单凭 worker 心跳认定任务完成。
 

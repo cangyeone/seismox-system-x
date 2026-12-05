@@ -34,13 +34,13 @@ export default function HomeEventBrief({ event }: { event: Quake }) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [event.id, event.version]);
 
-  const sources = brief?.context?.sources.filter(({kind}) => ["event", "geology", "literature"].includes(kind)) ?? [];
+  const sources = brief?.context?.sources.filter(({kind}) => ["event", "geology"].includes(kind)) ?? [];
   return (
     <section className="panel home-event-brief" aria-label="AI 事件解读">
       <div className="panel-head"><h3><BrainCircuit size={16} /> AI 事件解读</h3><span className="muted">{event.place}</span></div>
-      <p>{brief?.analysis || "正在检索事件资料与区域文献…"}</p>
+      <p>{brief?.analysis || (brief?.status === "unavailable" ? "事件解读暂不可用。" : "正在通过 DeepSeek 检索公开资料…")}</p>
       {!!sources.length && <div className="home-brief-sources">
-        {sources.slice(0, 6).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer"><ExternalLink size={12} /> {source.kind === "literature" ? "文献" : "网页"} · {source.title}</a>)}
+        {sources.slice(0, 6).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer"><ExternalLink size={12} /> {source.title}</a>)}
       </div>}
     </section>
   );

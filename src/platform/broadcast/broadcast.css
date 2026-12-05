@@ -2315,11 +2315,10 @@ body.broadcast-immersive #root > .app-shell {
 }
 .broadcast-ai .broadcast-card-title,
 .broadcast-context .broadcast-card-title,
-.broadcast-science-card .broadcast-card-title,
-.broadcast-literature .broadcast-card-title {
+.broadcast-science-card .broadcast-card-title {
   padding-bottom: 6px;
 }
-:is(.broadcast-ai, .broadcast-context, .broadcast-science-card, .broadcast-literature) .broadcast-card-title h3 {
+:is(.broadcast-ai, .broadcast-context, .broadcast-science-card) .broadcast-card-title h3 {
   font-size: 13px;
   letter-spacing: 0.025em;
 }
@@ -2404,8 +2403,6 @@ body.broadcast-immersive #root > .app-shell {
   .broadcast-stage[data-compact-panel="ai"] > .floating-card[data-card="ai"],
   .broadcast-stage[data-compact-panel="context"]
     > .floating-card[data-card="context"],
-  .broadcast-stage[data-compact-panel="literature"]
-    > .floating-card[data-card="literature"],
   .broadcast-stage[data-compact-panel="science"]
     > .floating-card[data-card="science"] {
     display: block;
@@ -2507,25 +2504,6 @@ body.broadcast-immersive #root > .app-shell {
 .broadcast-list-status {
   flex-shrink: 0;
 }
-.broadcast-literature {
-  background: var(--broadcast-light-panel, #081a29e8);
-  border: 1px solid var(--broadcast-light-rule, #2b5266);
-  border-radius: 9px;
-  color: var(--broadcast-light-ink, #c5dce8);
-}
-.literature-paper {
-  font-size: 12px;
-  line-height: 1.55;
-  padding: 9px 0;
-  overflow-wrap: anywhere;
-}
-.literature-paper + .literature-paper { border-top: 1px solid #2b5266; }
-.literature-paper h4 { margin: 0 0 4px; font-size: 12px; }
-.literature-paper a { color: #a1ffe6; text-decoration: none; }
-.literature-paper a:hover { text-decoration: underline; }
-.literature-paper small, .literature-message { color: #9bbaca; }
-.literature-message { font-size: 12px; }
-.literature-message button { margin-left: 8px; }
 .broadcast-list-status {
   margin: 0 0 8px;
   color: var(--broadcast-light-muted, #88afc0);
@@ -2604,9 +2582,6 @@ body.broadcast-immersive #root > .app-shell {
 @media (max-width: 1100px) {
   .broadcast-list-card .floating-card-content {
     height: 320px;
-  }
-  .broadcast-literature .floating-card-content {
-    max-height: 300px;
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
@@ -2709,10 +2684,9 @@ body.broadcast-immersive #root > .app-shell {
   border: 1px solid var(--broadcast-light-rule, #37566b);
   border-radius: 6px;
 }
-:is(.broadcast-ai, .broadcast-context, .broadcast-science-card, .broadcast-literature)
+:is(.broadcast-ai, .broadcast-context, .broadcast-science-card)
 :is(.broadcast-card-title h3, .broadcast-analysis-text, .broadcast-context-block h4,
-    .broadcast-context-block p, .broadcast-science h4, .broadcast-science p,
-    .literature-paper, .literature-paper h4, .literature-message) {
+    .broadcast-context-block p, .broadcast-science h4, .broadcast-science p) {
   font-size: 13px;
   line-height: 1.65;
 }
@@ -2757,14 +2731,4 @@ body.broadcast-immersive #root > .app-shell {
   background: #d9eee9;
   color: #075c55;
   border-color: #53998f;
-}
-:root[data-theme="light"] .broadcast-stage .literature-paper a {
-  color: #075c55;
-  text-decoration-color: #67958f;
-}
-:root[data-theme="light"] .broadcast-stage :is(.literature-paper small, .literature-message) {
-  color: #395565;
-}
-:root[data-theme="light"] .broadcast-stage .literature-paper + .literature-paper {
-  border-top-color: #b8cdd6;
 }

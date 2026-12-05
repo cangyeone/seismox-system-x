@@ -3619,7 +3619,7 @@
     },
     "/api/broadcast/events/{eid}/brief": {
       "get": {
-        "description": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。",
+        "description": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。事件解读依据目录和 DeepSeek Web Search；地质或科普缺少匹配网页资料时对应文本为空。",
         "operationId": "broadcast_brief_api_broadcast_events__eid__brief_get",
         "parameters": [
           {
@@ -3744,7 +3744,7 @@
         "x-retry": "bounded-backoff"
       },
       "post": {
-        "description": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。",
+        "description": "GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。事件解读依据目录和 DeepSeek Web Search；地质或科普缺少匹配网页资料时对应文本为空。",
         "operationId": "broadcast_brief_api_broadcast_events__eid__brief_post",
         "parameters": [
           {
@@ -3867,133 +3867,6 @@
         "x-access": "public",
         "x-module": "api",
         "x-retry": "read-before-retry"
-      }
-    },
-    "/api/broadcast/events/{eid}/literature": {
-      "get": {
-        "description": "按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。",
-        "operationId": "event_literature_api_broadcast_events__eid__literature_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "eid",
-            "required": true,
-            "schema": {
-              "title": "Eid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "需要身份校验",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "权限不足或同源/CSRF 校验失败",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "版本或重复冲突；读取后人工合并",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "容量限制，遵守 Retry-After",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "内部异常，使用 X-Request-ID 排查",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "模块或存储暂不可用",
-            "headers": {
-              "X-Request-ID": {
-                "description": "32 位十六进制请求追踪号；贯穿显示网关与业务模块",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [],
-        "summary": "Event Literature",
-        "tags": [
-          "api"
-        ],
-        "x-access": "public",
-        "x-module": "api",
-        "x-retry": "bounded-backoff"
       }
     },
     "/api/broadcast/events/{eid}/waves": {

@@ -1,4 +1,4 @@
-"""Bounded public regional-paper lookup. Results stay outside the catalog database."""
+"""Regional-paper lookup for intelligent reports. Results stay outside the catalog database."""
 
 import asyncio
 from collections import Counter, OrderedDict
@@ -8,8 +8,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from .broadcast_context import clean
-from .brief_search import event_area
+from .brief_search import clean, event_area
 from .config import settings
 
 CACHE_SECONDS = 3600
@@ -135,9 +134,6 @@ class EventLiterature:
     def __init__(self):
         self.cache = OrderedDict()
         self.pending = {}
-
-    async def get(self, event):
-        return await self.for_area(event_area(event))
 
     async def for_area(self, area):
         try:

@@ -237,7 +237,7 @@ small {
   z-index: 30;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "brand navigation theme";
+  grid-template-areas: "brand navigation tools";
   align-items: center;
   gap: 22px;
   min-height: 65px;
@@ -311,46 +311,29 @@ small {
   padding: 2px 5px;
   border-radius: 3px;
 }
-.theme-toggle {
-  grid-area: theme;
+.workbench-tools {
+  grid-area: tools;
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workbench-tools button {
   min-height: 40px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .main-shell {
   flex: 1;
   min-width: 0;
   padding-bottom: 44px;
 }
-.topbar {
-  min-height: 38px;
-  border-bottom: 1px solid var(--border);
-  padding: 0 26px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  background: var(--surface-chrome);
-  gap: 16px;
-}
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
 .utc {
   font-family: "IBM Plex Mono", monospace;
   font-size: 10px;
   color: var(--muted);
-  letter-spacing: 0.5px;
-}
-.utc b {
-  font-weight: 400;
-  color: var(--text-secondary);
-  margin-left: 8px;
-}
-.topbar button {
-  font-size: 11px;
-  padding: 7px 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 main {
   padding: 25px 26px 30px;
@@ -1346,7 +1329,7 @@ summary {
 @media (max-width: 1050px) {
   .workbench-header {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand theme" "navigation navigation";
+    grid-template-areas: "brand tools" "navigation navigation";
     gap: 3px 14px;
     padding: 8px 20px 2px;
   }
@@ -1354,6 +1337,20 @@ summary {
 @media (max-width: 640px) {
   .workbench-header {
     padding-inline: 12px;
+    column-gap: 8px;
+  }
+  .workbench-tools {
+    gap: 5px;
+  }
+  .workbench-tools button {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .workbench-tools button > span,
+  .utc-date {
+    display: none;
   }
   .workbench-navigation {
     gap: 2px;
@@ -1403,9 +1400,6 @@ summary {
   main {
     padding: 20px;
   }
-  .topbar {
-    padding: 0 20px;
-  }
   .overview-main {
     grid-template-columns: minmax(0, 1fr) 290px;
     gap: 14px;
@@ -1449,9 +1443,6 @@ summary {
   }
 }
 @media (max-width: 960px) {
-  .utc {
-    display: none;
-  }
   .overview-main {
     grid-template-columns: 1fr;
   }
@@ -1522,17 +1513,6 @@ summary {
   }
 }
 @media (max-width: 640px) {
-  .topbar {
-    min-height: 38px;
-    padding: 0 14px;
-    gap: 8px;
-  }
-  .topbar button {
-    padding: 6px 8px;
-  }
-  .topbar-actions {
-    gap: 10px;
-  }
   .statusbar {
     left: 0;
     padding: 0 12px;
@@ -1955,9 +1935,6 @@ summary {
 .public-location {
   margin-bottom: 20px;
 }
-.admin-session {
-  white-space: nowrap;
-}
 @media (max-width: 1100px) {
   .admin-settings-grid {
     grid-template-columns: 1fr;
@@ -2016,10 +1993,6 @@ summary {
   }
   .detail-heading p {
     overflow-wrap: anywhere;
-  }
-  .topbar-actions .admin-session {
-    font-size: 10px;
-    padding: 7px;
   }
   .statusbar {
     padding-bottom: max(10px, env(safe-area-inset-bottom));

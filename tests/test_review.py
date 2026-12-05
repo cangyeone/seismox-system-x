@@ -326,10 +326,7 @@ def test_activity_report_requests_deepseek_and_embeds_catalog_figures(client, mo
         assert "daily" not in prompt["statistics"]
         assert prompt["literature"][0]["title"] == "四川龙门山断裂研究"
         assert any(item["title"] == "四川龙门山区域构造" for item in prompt["web_sources"])
-        client.cookies.clear()
-        card = client.get("/api/broadcast/events/usgs:wenchuan/literature").json()
-        assert card["status"] == "ready" and card["papers"][0]["page"] == 7
-        assert len(card["papers"]) == 1
+        assert client.get("/api/broadcast/events/usgs:wenchuan/literature").status_code == 404
     finally:
         client.portal.call(app.state.catalog_reports.stop)
 

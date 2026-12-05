@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import time
-import httpx
 from .config import settings
 from .db import STORAGE_ERRORS, connect, now
 from .deepseek import BROADCAST_MODEL, is_broadcast_preset
@@ -39,7 +38,7 @@ def brief_key(event, profile):
     stamp = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()[
         :16
     ]
-    return "brief-v9:" + stamp + ":" + fingerprint(event)
+    return "brief-v10:" + stamp + ":" + fingerprint(event)
 
 
 class BriefService:
@@ -50,25 +49,6 @@ class BriefService:
     async def brief(self, event, prepare=False):
         profile = model_profile()
         provider = profile["provider"]
-        if provider == "local" and settings.broadcast_relay_url:
-            # Optional compatible relay; each deployment owns its local queue.
-            try:
-                async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
-                    result = await client.request(
-                        "POST" if prepare else "GET",
-                        settings.broadcast_relay_url.rstrip("/")
-                        + "/api/broadcast/events/"
-                        + event["id"]
-                        + "/brief",
-                    )
-                    result.raise_for_status()
-                    return result.json()
-            except Exception:
-                return {
-                    "status": "unavailable",
-                    "error": "模型转发服务暂不可达；保留目录事实",
-                    "provider": provider,
-                }
         key = brief_key(event, profile)
         result = cached(key)
         queued = {"status": "queued", "provider": provider}
@@ -103,9 +83,7 @@ class BriefService:
         )
         from .analysis import complete
         from .brief_search import geology_matches_region, research_deepseek
-        from .event_literature import EventLiterature
 
-        literature = EventLiterature()
         while True:
             try:
                 key, event, profile = await self.ai_queue.get()
@@ -115,7 +93,7 @@ class BriefService:
             provider = profile["provider"]
             context = None
             try:
-                if model_profile() != profile:
+                if key != brief_key(event, profile) or model_profile() != profile:
                     continue
                 delay = max(
                     0,
@@ -130,28 +108,8 @@ class BriefService:
                     key,
                     {"status": "building", "stage": "searching", "provider": provider},
                 )
-                materials, references = await asyncio.gather(
-                    research_deepseek(event), literature.get(event)
-                )
-                papers = references["papers"][:2]
-                materials["literature_evidence"] = [
-                    {"title": paper["title"], "excerpt": paper["excerpt"][:200]}
-                    for paper in papers
-                ]
-                materials["sources"].extend(
-                    {
-                        "title": paper["title"],
-                        "url": paper["summary_url"],
-                        "kind": "literature",
-                        "retrieved_at": now(),
-                    }
-                    for paper in papers
-                )
-                context = {
-                    k: v
-                    for k, v in materials.items()
-                    if k not in {"web_evidence", "literature_evidence"}
-                }
+                materials = await research_deepseek(event)
+                context = {k: v for k, v in materials.items() if k != "web_evidence"}
                 save(
                     key,
                     {
@@ -168,8 +126,8 @@ class BriefService:
                 prose = ground_science(
                     decode_brief(payload["choices"][0]["message"]["content"]), materials
                 )
-                if (
-                    not materials.get("web_evidence", {}).get("geology") and not papers
+                if not materials["web_evidence"].get(
+                    "geology"
                 ) or not geology_matches_region(
                     prose["geology"], materials.get("geology_region")
                 ):

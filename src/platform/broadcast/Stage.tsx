@@ -30,7 +30,6 @@ import type {
 import Globe from "./Globe";
 import FloatingCard from "./FloatingCard";
 import EventListCard from "./EventListCard";
-import LiteratureCard from "./LiteratureCard";
 import MapCachePanel from "./MapCachePanel";
 import { CARD_LAYOUT_KEY } from "./cardLayout";
 import "./broadcast.css";
@@ -42,9 +41,6 @@ interface Source {
   retrieved_at: string;
 }
 interface Context {
-  geology: string;
-  local_context: string;
-  science: string;
   science_title: string;
   sources: Source[];
   errors: string[];
@@ -57,7 +53,6 @@ interface Brief {
   analysis?: string;
   geology?: string;
   science?: string;
-  science_generation?: "model" | "source_fallback";
   context?: Context;
   model?: string;
   provider?: string;
@@ -364,8 +359,7 @@ export default function BroadcastStage({
   const next = b.mode === "tour" && !b.paused && b.playlist.length > 1
     ? b.playlist[(at + 1) % b.playlist.length] : undefined;
   const { brief, waves } = useEventMedia(b.event, next, b.settings);
-  const geology = brief?.geology || brief?.context?.geology;
-  const showGeology = b.settings.showGeology && (brief?.status !== "ready" || !!geology);
+  const showGeology = b.settings.showGeology;
   useEffect(() => setCompactPanel(null), [b.event?.id]);
   const panels = [
     ["waves", "波形", b.settings.showWaves],
@@ -373,7 +367,6 @@ export default function BroadcastStage({
     ["ai", "AI 解读", b.settings.showAI],
     ["context", "区域地质", showGeology],
     ["science", "地震科普", b.settings.showScience],
-    ["literature", "知识库", b.settings.showLiterature],
   ] as const;
   const available = panels.filter((p) => p[2]);
   const automaticPanel =
@@ -553,7 +546,7 @@ export default function BroadcastStage({
                       ? brief.error
                       : brief?.status === "network_error"
                         ? brief.error
-                        : "正在检索事件资料与区域文献…")}
+                      : "正在通过 DeepSeek 检索公开资料…")}
                 </p>
                 {brief?.status !== "ready" && (
                   <div className="broadcast-model-progress">
@@ -571,7 +564,7 @@ export default function BroadcastStage({
                           : "解读按事件与模型缓存"}
                   </div>
                 )}
-                <SourceLinks sources={context?.sources.filter((s) => ["event", "geology", "literature"].includes(s.kind)) ?? []} />
+                <SourceLinks sources={context?.sources.filter((s) => ["event", "geology"].includes(s.kind)) ?? []} />
                 <footer>
                   <span>
                     {brief?.model || modelLabel}
@@ -607,13 +600,18 @@ export default function BroadcastStage({
                 <div className="broadcast-context-block">
                   <h4>区域背景</h4>
                   <p>
-                    {geology || "正在检索区域构造资料…"}
+                    {brief?.geology || (
+                      brief?.status === "ready" ? "暂无与本震区匹配的构造资料。"
+                        : brief?.status === "unavailable" || brief?.status === "network_error"
+                          ? "区域地质解读暂不可用。"
+                          : "正在检索区域构造资料…"
+                    )}
                   </p>
                 </div>
                 {!!context?.sources.length && (
                   <SourceLinks
                     sources={context.sources.filter(
-                      (source) => ["geology", "place", "search", "literature"].includes(source.kind),
+                      (source) => source.kind === "geology",
                     )}
                   />
                 )}
@@ -636,18 +634,17 @@ export default function BroadcastStage({
               <div className="broadcast-science">
                 <h4>{context?.science_title || "地震科普"}</h4>
                 <p>
-                  {brief?.science ||
-                    context?.science ||
-                    "地震目录可能随着台站资料增加而修订。回放内容不代表当前正在发生地震。"}
+                  {brief?.science || (
+                    brief?.status === "ready" ? "暂时没有可发布的科普解读。"
+                      : brief?.status === "unavailable" || brief?.status === "network_error"
+                        ? "地震科普暂不可用。"
+                        : "正在检索公开科普资料…"
+                  )}
                 </p>
               </div>
-              <small className="science-provenance">
-                {brief?.science_generation === "source_fallback"
-                  ? "公开科普资料 · 已核实文本"
-                  : brief?.science
-                  ? `${modelLabel} · 依据公开科普资料`
-                  : `公开科普资料 · ${brief?.status === "unavailable" ? "模型暂不可用" : modelLabel + "解读生成中"}`}
-              </small>
+              {brief?.science && (
+                <small className="science-provenance">DeepSeek Web Search · 公开科普资料</small>
+              )}
               {!!context?.sources.length && (
                 <SourceLinks
                   sources={context.sources.filter(
@@ -655,17 +652,6 @@ export default function BroadcastStage({
                   )}
                 />
               )}
-            </FloatingCard>
-          )}
-          {b.settings.showLiterature && (
-            <FloatingCard
-              id="literature"
-              label="知识库检索"
-              className="broadcast-literature"
-              locked={b.settings.layoutLocked}
-              reset={layoutReset}
-            >
-              <LiteratureCard key={event.id} event={event} />
             </FloatingCard>
           )}
           {b.settings.showEvents && (
@@ -1106,7 +1092,6 @@ export default function BroadcastStage({
               ["showStations", "地图显示台站位置"],
               ["showGeology", "区域地质卡片"],
               ["showScience", "地震科普卡片"],
-              ["showLiterature", "知识库检索卡片"],
               ["showWaves", "真实事件波形"],
               ["motion", "镜头推进与震中动画"],
               ["candidates", "包括未复核候选事件"],

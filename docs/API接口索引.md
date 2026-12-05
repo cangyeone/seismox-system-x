@@ -130,7 +130,7 @@ GET 读缓存、POST 幂等排队。ready 含五节智能解读 Markdown 报告�
 
 模块 `api` · 权限 `public` · 操作 `broadcast_brief_api_broadcast_events__eid__brief_get`
 
-GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。
+GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。事件解读依据目录和 DeepSeek Web Search；地质或科普缺少匹配网页资料时对应文本为空。
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 
@@ -138,15 +138,7 @@ GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/
 
 模块 `api` · 权限 `public` · 操作 `broadcast_brief_api_broadcast_events__eid__brief_post`
 
-GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。失败不改目录。
-
-- `eid`：path，必填，`{"type": "string", "title": "Eid"}`
-
-## GET `/api/broadcast/events/{eid}/literature`
-
-模块 `api` · 权限 `public` · 操作 `event_literature_api_broadcast_events__eid__literature_get`
-
-按震区检索文献。返回状态、地区和最多三条文献元数据、匹配摘录与摘要链接。
+GET 查缓存，POST 幂等准备解读。status 为 idle/queued/building/ready/deferred/unavailable；ready 含 analysis,geology,science,context,model,provider,total_budget。事件解读依据目录和 DeepSeek Web Search；地质或科普缺少匹配网页资料时对应文本为空。
 
 - `eid`：path，必填，`{"type": "string", "title": "Eid"}`
 

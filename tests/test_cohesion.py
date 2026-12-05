@@ -257,7 +257,9 @@ def test_aggregate_and_independent_http_contracts_match():
         for path, value in app.openapi()["paths"].items()
         if path.startswith("/api/")
     }
-    assert schema()["paths"] == expected
+    documented = dict(schema()["paths"])
+    assert documented.pop("/api/dashboard")["get"]["operationId"] == "dashboard_api_dashboard_get"
+    assert documented == expected
     assert schema()["components"] == app.openapi()["components"]
 
 

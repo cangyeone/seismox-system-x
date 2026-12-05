@@ -33,6 +33,7 @@ import {
   Search,
   Play,
   Clock,
+  LogOut,
   Moon,
   Sun,
   X,
@@ -281,6 +282,8 @@ export default function App() {
   const filteredStations = stations.filter((s) =>
     (s.id + s.name + s.provider).toLowerCase().includes(query.toLowerCase()),
   );
+  const clockIso = clock.toISOString();
+  const clockText = time(clockIso);
   return (
     <AdminContext.Provider value={admin}>
       <div
@@ -312,37 +315,36 @@ export default function App() {
                 </button>
               ))}
           </nav>
-          <button
-            className="theme-toggle"
-            aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-            {theme === "dark" ? "浅色主题" : "深色主题"}
-          </button>
+          <div className="workbench-tools">
+            {admin && (
+              <button
+                onClick={logout}
+                aria-label="退出后台"
+                title={`退出后台 · ${session.username}`}
+              >
+                <LogOut size={15} />
+                <span>退出后台</span>
+              </button>
+            )}
+            <time className="utc" dateTime={clockIso} title={`${clockText} UTC`}>
+              <span className="utc-date">{clockText.slice(0, 11)}</span>
+              {clockText.slice(11)} UTC
+            </time>
+            <button onClick={sync} disabled={refreshing} aria-label="刷新数据" title="刷新数据">
+              <RefreshCw size={15} className={refreshing ? "spin" : ""} />
+              <span>刷新数据</span>
+            </button>
+            <button
+              aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
+              title={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{theme === "dark" ? "浅色主题" : "深色主题"}</span>
+            </button>
+          </div>
         </header>
         <div className="main-shell">
-          <header className="topbar">
-            <div className="topbar-actions">
-              {admin && (
-                <button
-                  onClick={logout}
-                  className="admin-session"
-                  title={`当前管理员 ${session.username}`}
-                >
-                  退出后台
-                </button>
-              )}
-              <span className="utc">
-                <i />
-                UTC <b>{time(clock.toISOString())}</b>
-              </span>
-              <button onClick={sync} disabled={refreshing}>
-                <RefreshCw size={15} className={refreshing ? "spin" : ""} />
-                刷新数据
-              </button>
-            </div>
-          </header>
           <main>
             {dataError && <div className="alert" role="status">{dataError}</div>}
             {error && (

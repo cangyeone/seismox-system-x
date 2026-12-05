@@ -122,9 +122,9 @@ def test_cross_source_dedup_keeps_original_catalog_and_handles_dateline(database
 def test_grounded_model_budget_and_json_validation(database):
     e = insert()
     ctx = {
-        "geology": "区域板块背景，不认定断层",
-        "local_context": "文" * 10000,
-        "science": "P波比S波快",
+        "geology_region": "四川",
+        "science_title": "P 波与 S 波",
+        "web_evidence": {"geology": ["文" * 10000], "science": ["P波比S波快"]},
     }
     msgs, bound, output = messages_for(e, ctx)
     assert bound + output < 8000
@@ -146,13 +146,13 @@ def test_grounded_model_budget_and_json_validation(database):
 def test_science_does_not_publish_invented_magnitude_energy_ratios():
     from backend.broadcast_context import ground_science
 
-    context = {"science": "震级采用对数刻度，不能直接推断实际震感。"}
+    context = {"web_evidence": {"science": ["震级采用对数刻度，不能直接推断实际震感。"]}}
     prose = {"analysis": "震情", "geology": "地质", "science": "3.3级地震的能量是10级地震的1/10000。"}
     guarded = ground_science(prose, context)
-    assert guarded["science"] == context["science"]
-    assert guarded["science_generation"] == "source_fallback"
+    assert guarded["science"] == ""
+    assert guarded["science_generation"] == "unavailable"
     assert guarded["analysis"] == prose["analysis"]
-    source = {"science": "每增加1级，振幅约增加10倍。"}
+    source = {"web_evidence": {"science": ["每增加1级，振幅约增加10倍。"]}}
     grounded = {**prose, "science": "震级增加1级时，振幅约为10倍。"}
     assert ground_science(grounded, source)["science_generation"] == "model"
 
@@ -163,9 +163,9 @@ def test_bounded_queues_auth_and_real_async_worker(database, monkeypatch):
 
     async def research(e):
         return {
-            "geology": "无资料",
-            "local_context": "",
-            "science": "P波",
+            "geology_region": "test event",
+            "science_title": "P 波与 S 波",
+            "web_evidence": {},
             "sources": [],
         }
 
@@ -238,10 +238,12 @@ def test_deepseek_broadcast_searches_each_card_and_caches_the_pro_summary(databa
     monkeypatch.setattr(settings, "cloud_llm_base_url", "https://api.deepseek.com")
     monkeypatch.setattr(settings, "cloud_llm_model", "deepseek-v4-flash")
     monkeypatch.setattr(settings, "deepseek_api_key", SecretStr("test-deepseek-key"))
+    monkeypatch.setattr(settings, "literature_base_url", "https://literature.test")
     event = insert("usgs:us7000demo")
     requests = []
 
     def respond(request):
+        assert request.url.host == "api.deepseek.com"
         method = request.url.path
         data = json.loads(request.content)
         requests.append((method, data))
@@ -265,6 +267,7 @@ def test_deepseek_broadcast_searches_each_card_and_caches_the_pro_summary(databa
         assert data["model"] == "deepseek-v4-flash"
         assert data["response_format"] == {"type": "json_object"}
         prompt = json.loads(data["messages"][1]["content"])
+        assert "literature" not in prompt
         assert set(prompt["web_evidence"]) == {"event", "geology", "science"}
         return httpx.Response(200, json={
             "model": "deepseek-v4-flash",
@@ -351,13 +354,12 @@ def test_science_topics_are_distinct_persistent_and_bounded(database):
     assert len({item[1] for item in stored[-12:]}) == 12
 
 
-def test_science_citation_is_not_replaced_by_regional_web_result(database, monkeypatch):
-    from backend.broadcast_context import science_for
+def test_science_requires_its_own_web_evidence(database, monkeypatch):
+    from backend.broadcast_context import ground_science
     from backend.brief_search import research_deepseek
     from pydantic import SecretStr
 
     event = insert()
-    expected_url = science_for(event)[2]
     monkeypatch.setattr(settings, "deepseek_api_key", SecretStr("test-search-only"))
 
     async def lookup(client, event, kind, query, region):
@@ -373,7 +375,8 @@ def test_science_citation_is_not_replaced_by_regional_web_result(database, monke
     monkeypatch.setattr("backend.brief_search._lookup", lookup)
     context = asyncio.run(research_deepseek(event))
     assert context["search_provider"] == "deepseek"
-    assert next(source for source in context["sources"] if source["kind"] == "science")["url"] == expected_url
+    assert not any(source["kind"] == "science" for source in context["sources"])
+    assert ground_science({"science": "模型自行生成的科普。"}, context)["science"] == ""
     assert any(source["kind"] == "geology" for source in context["sources"])
 
 
@@ -401,9 +404,8 @@ def test_broadcast_model_switch_separates_cache_and_skips_obsolete_queue(
 
     async def research(e):
         return {
-            "geology": "区域背景",
-            "local_context": "",
-            "science": "P波",
+            "geology_region": "test event",
+            "web_evidence": {},
             "science_title": "P 波与 S 波",
             "sources": [],
         }

@@ -1,6 +1,7 @@
 """DeepSeek evidence for the event, regional geology and education cards."""
 
 import asyncio
+import html
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -8,7 +9,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .broadcast_context import clean, science_for
 from .db import now
 from .deepseek import DEEPSEEK_API, credential
 
@@ -18,6 +18,12 @@ TECTONIC_TERMS = re.compile(
     r"tectonic|subduct|seismicity|plate boundary|fault|collision|构造|俯冲|断层|断裂|板块|碰撞|褶皱",
     re.I,
 )
+
+
+def clean(value, limit=1000):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", str(value))))[
+        :limit
+    ].strip()
 
 
 def event_area(event):
@@ -57,7 +63,7 @@ def _geology_passage(item, region):
     return ""
 
 
-def _queries(event, topic, region):
+def _queries(event, science_query, region):
     area = event_area(event)
     if not area:
         area = f"{event['latitude']:.2f} {event['longitude']:.2f}"
@@ -75,7 +81,7 @@ def _queries(event, topic, region):
     return (
         ("event", "本次事件", event_query),
         ("geology", "区域地质", geology_query(region or area)),
-        ("science", "地震科普", f"site:usgs.gov {topic} earthquake seismology"),
+        ("science", "地震科普", f"site:usgs.gov {science_query}"),
     )
 
 
@@ -174,7 +180,9 @@ async def _lookup(client, event, kind, query, region):
 
 
 async def research_deepseek(event):
-    topic, science, official_url = await asyncio.to_thread(science_for, event)
+    from .broadcast_context import science_for
+
+    topic, science_query = await asyncio.to_thread(science_for, event)
     stamp = now()
     key = credential()
     evidence = {}
@@ -182,7 +190,7 @@ async def research_deepseek(event):
     errors = []
     region = event_area(event).rsplit(",", 1)[-1].strip()
     if key:
-        queries = _queries(event, topic, region)
+        queries = _queries(event, science_query, region)
         async with httpx.AsyncClient(
             headers={"Authorization": "Bearer " + key}, timeout=12, trust_env=False
         ) as client:
@@ -219,23 +227,11 @@ async def research_deepseek(event):
                 "retrieved_at": stamp,
             }
         )
-    if not any(s["url"] == official_url and s["kind"] == "science" for s in sources):
-        sources.append(
-            {
-                "title": "USGS · " + topic,
-                "url": official_url,
-                "kind": "science",
-                "retrieved_at": stamp,
-            }
-        )
     return {
         "search_provider": "deepseek",
         "web_evidence": evidence,
         "geology_region": region,
-        "geology": "",
-        "local_context": "",
         "science_title": topic,
-        "science": science,
         "sources": sources,
         "errors": errors,
         "retrieved_at": stamp,
